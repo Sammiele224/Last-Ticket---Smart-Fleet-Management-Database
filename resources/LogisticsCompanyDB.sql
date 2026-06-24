@@ -1,0 +1,302 @@
+DROP DATABASE LogisticsCompanyDB;
+CREATE DATABASE LogisticsCompanyDB;
+USE DATABASE LogisticsCompanyDB;
+
+CREATE TABLE Depot (
+  DepotId        INT AUTO_INCREMENT PRIMARY KEY,
+  DepotName      VARCHAR(255) NOT NULL,
+  City           VARCHAR(100) NOT NULL,
+  CONSTRAINT UQ_Depot_DepotName UNIQUE (DepotName)
+);
+
+CREATE TABLE VehicleCategory (
+  CategoryId     INT AUTO_INCREMENT PRIMARY KEY,
+  CategoryName   VARCHAR(50) NOT NULL,
+  CONSTRAINT UQ_VehicleCategory_CategoryName UNIQUE (CategoryName)
+);
+
+CREATE TABLE ActivityType (
+  ActivityTypeId   INT AUTO_INCREMENT PRIMARY KEY,
+  ActivityTypeName VARCHAR(100) NOT NULL,
+  CONSTRAINT UQ_ActivityType_ActivityTypeName UNIQUE (ActivityTypeName)
+);
+
+CREATE TABLE EventType (
+  EventTypeId   INT AUTO_INCREMENT PRIMARY KEY,
+  EventTypeName VARCHAR(50) NOT NULL,
+  CONSTRAINT UQ_EventType_EventTypeName UNIQUE (EventTypeName)
+);
+
+CREATE TABLE AlertType (
+  AlertTypeId   INT AUTO_INCREMENT PRIMARY KEY,
+  AlertTypeName VARCHAR(100) NOT NULL,
+  CONSTRAINT UQ_AlertType_AlertTypeName UNIQUE (AlertTypeName)
+);
+
+CREATE TABLE SeverityLevel (
+  SeverityId   INT AUTO_INCREMENT PRIMARY KEY,
+  SeverityName VARCHAR(20) NOT NULL,
+  CONSTRAINT UQ_SeverityLevel_SeverityName UNIQUE (SeverityName)
+);
+
+CREATE TABLE Certification (
+  CertificationId   INT AUTO_INCREMENT PRIMARY KEY,
+  CertificationName VARCHAR(100) NOT NULL,
+  Description       VARCHAR(255) NULL,
+  CONSTRAINT UQ_Certification_CertificationName UNIQUE (CertificationName)
+);
+
+CREATE TABLE Vehicle (
+  VehicleId          INT AUTO_INCREMENT PRIMARY KEY,
+  RegistrationNumber VARCHAR(20) NOT NULL,
+  VIN                VARCHAR(20) NOT NULL,
+  CategoryId         INT NOT NULL,
+  Manufacturer       VARCHAR(100) NULL,
+  Model              VARCHAR(100) NULL,
+  ManufactureYear    INT NULL,
+  Odometer           INT NOT NULL DEFAULT 0,
+  Status             VARCHAR(20) NOT NULL DEFAULT 'Available',
+  DepotId            INT NOT NULL,
+  CreatedAt          TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT UQ_Vehicle_RegistrationNumber UNIQUE (RegistrationNumber),
+  CONSTRAINT UQ_Vehicle_VIN UNIQUE (VIN),
+  CONSTRAINT CHK_Vehicle_Odometer CHECK (Odometer >= 0),
+  CONSTRAINT CHK_Vehicle_ManufactureYear CHECK (ManufactureYear >= 1900),
+  CONSTRAINT FK_Vehicle_VehicleCategory FOREIGN KEY (CategoryId) REFERENCES VehicleCategory(CategoryId),
+  CONSTRAINT FK_Vehicle_Depot FOREIGN KEY (DepotId) REFERENCES Depot(DepotId)
+);
+
+CREATE TABLE Workshop (
+  WorkshopId     INT AUTO_INCREMENT PRIMARY KEY,
+  DepotId        INT NOT NULL,
+  WorkshopName   VARCHAR(100) NOT NULL,
+  CONSTRAINT UQ_Workshop_DepotId UNIQUE (DepotId),
+  CONSTRAINT FK_Workshop_Depot FOREIGN KEY (DepotId) REFERENCES Depot(DepotId)
+);
+
+CREATE TABLE Driver (
+  DriverId               INT AUTO_INCREMENT PRIMARY KEY,
+  DriverCode             VARCHAR(20) NOT NULL,
+  FullName               VARCHAR(100) NOT NULL,
+  PhoneNumber            VARCHAR(20) NULL,
+  Email                  VARCHAR(100) NULL,
+  EmergencyContactName   VARCHAR(100) NULL,
+  EmergencyContactPhone  VARCHAR(20) NULL,
+  EmploymentStatus       VARCHAR(20) NOT NULL DEFAULT 'Active',
+  OperationalStatus      VARCHAR(20) NOT NULL DEFAULT 'Eligible',
+  DepotId                INT NOT NULL,
+  CONSTRAINT UQ_Driver_DriverCode UNIQUE (DriverCode),
+  CONSTRAINT FK_Driver_Depot FOREIGN KEY (DepotId) REFERENCES Depot(DepotId)
+);
+
+CREATE TABLE Mechanic (
+  MechanicId         INT AUTO_INCREMENT PRIMARY KEY,
+  WorkshopId         INT NOT NULL,
+  MechanicCode       VARCHAR(50) NOT NULL,
+  FullName           VARCHAR(100) NOT NULL,
+  EmploymentStatus   VARCHAR(20) NOT NULL DEFAULT 'Active',
+  CONSTRAINT UQ_Mechanic_MechanicCode UNIQUE (MechanicCode),
+  CONSTRAINT FK_Mechanic_Workshop FOREIGN KEY (WorkshopId) REFERENCES Workshop(WorkshopId)
+);
+
+CREATE TABLE DriverDepotHistory (
+  HistoryId   INT AUTO_INCREMENT PRIMARY KEY,
+  DriverId    INT NOT NULL,
+  DepotId     INT NOT NULL,
+  StartDate   DATE NOT NULL,
+  EndDate     DATE NULL,
+  CONSTRAINT CHK_DriverDepotHistory_EndDate CHECK (EndDate IS NULL OR EndDate >= StartDate),
+  CONSTRAINT FK_DriverDepotHistory_Driver FOREIGN KEY (DriverId) REFERENCES Driver(DriverId) ON DELETE CASCADE,
+  CONSTRAINT FK_DriverDepotHistory_Depot FOREIGN KEY (DepotId) REFERENCES Depot(DepotId)
+);
+
+CREATE TABLE VehicleDepotHistory (
+  HistoryId   INT AUTO_INCREMENT PRIMARY KEY,
+  VehicleId   INT NOT NULL,
+  DepotId     INT NOT NULL,
+  StartDate   DATE NOT NULL,
+  EndDate     DATE NULL,
+  CONSTRAINT CHK_VehicleDepotHistory_EndDate CHECK (EndDate IS NULL OR EndDate >= StartDate),
+  CONSTRAINT FK_VehicleDepotHistory_Vehicle FOREIGN KEY (VehicleId) REFERENCES Vehicle(VehicleId) ON DELETE CASCADE,
+  CONSTRAINT FK_VehicleDepotHistory_Depot FOREIGN KEY (DepotId) REFERENCES Depot(DepotId)
+);
+
+CREATE TABLE DriverCertification (
+  DriverCertId    INT AUTO_INCREMENT PRIMARY KEY,
+  DriverId        INT NOT NULL,
+  CertificationId INT NOT NULL,
+  IssueDate       DATE NOT NULL,
+  ExpiryDate      DATE NULL,
+  CONSTRAINT CHK_DriverCertification_ExpiryDate CHECK (ExpiryDate IS NULL OR ExpiryDate > IssueDate),
+  CONSTRAINT FK_DriverCertification_Driver FOREIGN KEY (DriverId) REFERENCES Driver(DriverId) ON DELETE CASCADE,
+  CONSTRAINT FK_DriverCertification_Certification FOREIGN KEY (CertificationId) REFERENCES Certification(CertificationId)
+);
+
+CREATE TABLE MechanicCertification (
+  MechanicCertId  INT AUTO_INCREMENT PRIMARY KEY,
+  MechanicId      INT NOT NULL,
+  CertificationId INT NOT NULL,
+  IssueDate       DATE NOT NULL,
+  ExpiryDate      DATE NULL,
+  CONSTRAINT CHK_MechanicCertification_ExpiryDate CHECK (ExpiryDate IS NULL OR ExpiryDate > IssueDate),
+  CONSTRAINT FK_MechanicCertification_Mechanic FOREIGN KEY (MechanicId) REFERENCES Mechanic(MechanicId) ON DELETE CASCADE,
+  CONSTRAINT FK_MechanicCertification_Certification FOREIGN KEY (CertificationId) REFERENCES Certification(CertificationId)
+);
+
+CREATE TABLE VehicleCategoryRequirement (
+  RequirementId   INT AUTO_INCREMENT PRIMARY KEY,
+  CategoryId      INT NOT NULL,
+  CertificationId INT NOT NULL,
+  CONSTRAINT UQ_VehicleCategoryRequirement UNIQUE (CategoryId, CertificationId),
+  CONSTRAINT FK_VehicleCategoryRequirement_Category FOREIGN KEY (CategoryId) REFERENCES VehicleCategory(CategoryId),
+  CONSTRAINT FK_VehicleCategoryRequirement_Certification FOREIGN KEY (CertificationId) REFERENCES Certification(CertificationId)
+);
+
+CREATE TABLE ActivityCertificationRequirement (
+  RequirementId   INT AUTO_INCREMENT PRIMARY KEY,
+  ActivityTypeId  INT NOT NULL,
+  CertificationId INT NOT NULL,
+  CONSTRAINT UQ_ActivityCertificationRequirement UNIQUE (ActivityTypeId, CertificationId),
+  CONSTRAINT FK_ActivityCertificationRequirement_ActivityType FOREIGN KEY (ActivityTypeId) REFERENCES ActivityType(ActivityTypeId),
+  CONSTRAINT FK_ActivityCertificationRequirement_Certification FOREIGN KEY (CertificationId) REFERENCES Certification(CertificationId)
+);
+
+CREATE TABLE SafetyEventPenaltyRule (
+  RuleId                      INT AUTO_INCREMENT PRIMARY KEY,
+  SeverityId                  INT NOT NULL,
+  PointsDeducted              DECIMAL(5,2) NOT NULL,
+  ConditionDescription        VARCHAR(255) NULL,
+  AdditionalDeductionPoints   DECIMAL(5,2) NULL,
+  EffectiveFrom               DATE NOT NULL,
+  EffectiveTo                 DATE NULL,
+  CONSTRAINT CHK_SafetyEventPenaltyRule_EffectiveTo CHECK (EffectiveTo IS NULL OR EffectiveTo > EffectiveFrom),
+  CONSTRAINT FK_SafetyEventPenaltyRule_SeverityLevel FOREIGN KEY (SeverityId) REFERENCES SeverityLevel(SeverityId)
+);
+
+CREATE TABLE SafetyEvent (
+  SafetyEventId   INT AUTO_INCREMENT PRIMARY KEY,
+  VehicleId       INT NOT NULL,
+  DriverId        INT NOT NULL,
+  DepotId         INT NOT NULL,
+  EventTypeId     INT NOT NULL,
+  SeverityId      INT NOT NULL,
+  EventTimestamp  DATETIME NOT NULL,
+  Odometer        INT NULL,
+  CONSTRAINT CHK_SafetyEvent_Odometer CHECK (Odometer >= 0),
+  CONSTRAINT FK_SafetyEvent_Vehicle FOREIGN KEY (VehicleId) REFERENCES Vehicle(VehicleId),
+  CONSTRAINT FK_SafetyEvent_Driver FOREIGN KEY (DriverId) REFERENCES Driver(DriverId),
+  CONSTRAINT FK_SafetyEvent_Depot FOREIGN KEY (DepotId) REFERENCES Depot(DepotId),
+  CONSTRAINT FK_SafetyEvent_EventType FOREIGN KEY (EventTypeId) REFERENCES EventType(EventTypeId),
+  CONSTRAINT FK_SafetyEvent_SeverityLevel FOREIGN KEY (SeverityId) REFERENCES SeverityLevel(SeverityId)
+);
+
+CREATE TABLE IncidentReview (
+  ReviewId       INT AUTO_INCREMENT PRIMARY KEY,
+  SafetyEventId  INT NOT NULL,
+  ReviewDate     DATE NOT NULL,
+  Reviewer       VARCHAR(100) NOT NULL,
+  Comments       VARCHAR(500) NULL,
+  Recommendation VARCHAR(255) NULL,
+  ReviewStatus   VARCHAR(20) NOT NULL DEFAULT 'Pending',
+  CONSTRAINT FK_IncidentReview_SafetyEvent FOREIGN KEY (SafetyEventId) REFERENCES SafetyEvent(SafetyEventId) ON DELETE CASCADE
+);
+
+CREATE TABLE TrainingSession (
+  SessionId        INT AUTO_INCREMENT PRIMARY KEY,
+  DriverId         INT NOT NULL,
+  RelatedReviewId  INT NULL,
+  SessionType      VARCHAR(20) NOT NULL,
+  Reason           VARCHAR(255) NULL,
+  ScheduledDate    DATE NULL,
+  CompletedDate    DATE NULL,
+  SessionStatus    VARCHAR(20) NOT NULL DEFAULT 'Scheduled',
+  CONSTRAINT CHK_TrainingSession_Dates CHECK (CompletedDate IS NULL OR ScheduledDate IS NULL OR CompletedDate >= ScheduledDate),
+  CONSTRAINT FK_TrainingSession_Driver FOREIGN KEY (DriverId) REFERENCES Driver(DriverId) ON DELETE CASCADE,
+  CONSTRAINT FK_TrainingSession_IncidentReview FOREIGN KEY (RelatedReviewId) REFERENCES IncidentReview(ReviewId) ON DELETE SET NULL
+);
+
+CREATE TABLE DriverSafetyScore (
+  ScoreId       INT AUTO_INCREMENT PRIMARY KEY,
+  DriverId      INT NOT NULL,
+  ScoreYear     INT NOT NULL,
+  ScoreMonth    INT NOT NULL,
+  Score         DECIMAL(5,2) NOT NULL,
+  CalculatedAt  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT UQ_DriverSafetyScore UNIQUE (DriverId, ScoreYear, ScoreMonth),
+  CONSTRAINT CHK_DriverSafetyScore_Month CHECK (ScoreMonth BETWEEN 1 AND 12),
+  CONSTRAINT FK_DriverSafetyScore_Driver FOREIGN KEY (DriverId) REFERENCES Driver(DriverId) ON DELETE CASCADE
+);
+
+CREATE TABLE DriverSafetyScoreDetail (
+  DetailId                     INT AUTO_INCREMENT PRIMARY KEY,
+  ScoreId                      INT NOT NULL,
+  SeverityId                   INT NOT NULL,
+  RuleId                       INT NOT NULL,
+  EventCount                   INT NOT NULL DEFAULT 0,
+  BasePointsDeducted           DECIMAL(6,2) NOT NULL DEFAULT 0,
+  AdditionalConditionTriggered BOOLEAN NOT NULL DEFAULT FALSE,
+  AdditionalPointsDeducted     DECIMAL(6,2) NOT NULL DEFAULT 0,
+  CONSTRAINT FK_DriverSafetyScoreDetail_DriverSafetyScore FOREIGN KEY (ScoreId) REFERENCES DriverSafetyScore(ScoreId) ON DELETE CASCADE,
+  CONSTRAINT FK_DriverSafetyScoreDetail_SeverityLevel FOREIGN KEY (SeverityId) REFERENCES SeverityLevel(SeverityId),
+  CONSTRAINT FK_DriverSafetyScoreDetail_SafetyEventPenaltyRule FOREIGN KEY (RuleId) REFERENCES SafetyEventPenaltyRule(RuleId)
+);
+
+CREATE TABLE VehicleAssignment (
+  AssignmentId    INT AUTO_INCREMENT PRIMARY KEY,
+  VehicleId       INT NOT NULL,
+  DriverId        INT NOT NULL,
+  StartDatetime   DATETIME NOT NULL,
+  EndDatetime     DATETIME NULL,
+  CONSTRAINT CHK_VehicleAssignment_EndDate CHECK (EndDatetime IS NULL OR EndDatetime > StartDatetime),
+  CONSTRAINT FK_VehicleAssignment_Vehicle FOREIGN KEY (VehicleId) REFERENCES Vehicle(VehicleId),
+  CONSTRAINT FK_VehicleAssignment_Driver FOREIGN KEY (DriverId) REFERENCES Driver(DriverId)
+);
+
+CREATE TABLE PredictiveAlert (
+  AlertId       INT AUTO_INCREMENT PRIMARY KEY,
+  VehicleId     INT NOT NULL,
+  AlertTypeId   INT NOT NULL,
+  GeneratedAt   DATETIME NOT NULL,
+  ActionTaken   VARCHAR(20) NOT NULL DEFAULT 'Acknowledged',
+  CONSTRAINT FK_PredictiveAlert_Vehicle FOREIGN KEY (VehicleId) REFERENCES Vehicle(VehicleId),
+  CONSTRAINT FK_PredictiveAlert_AlertType FOREIGN KEY (AlertTypeId) REFERENCES AlertType(AlertTypeId)
+);
+
+CREATE TABLE MaintenanceJob (
+  JobId         INT AUTO_INCREMENT PRIMARY KEY,
+  VehicleId     INT NOT NULL,
+  WorkshopId    INT NOT NULL,
+  AlertId       INT NULL,
+  OpenedDate    DATETIME NOT NULL,
+  ClosedDate    DATETIME NULL,
+  DowntimeHours DECIMAL(8,2) NULL,
+  TotalCost     DECIMAL(15,2) NULL,
+  CONSTRAINT CHK_MaintenanceJob_ClosedDate CHECK (ClosedDate IS NULL OR ClosedDate >= OpenedDate),
+  CONSTRAINT CHK_MaintenanceJob_DowntimeHours CHECK (DowntimeHours >= 0),
+  CONSTRAINT CHK_MaintenanceJob_TotalCost CHECK (TotalCost >= 0),
+  CONSTRAINT FK_MaintenanceJob_Vehicle FOREIGN KEY (VehicleId) REFERENCES Vehicle(VehicleId),
+  CONSTRAINT FK_MaintenanceJob_Workshop FOREIGN KEY (WorkshopId) REFERENCES Workshop(WorkshopId),
+  CONSTRAINT FK_MaintenanceJob_PredictiveAlert FOREIGN KEY (AlertId) REFERENCES PredictiveAlert(AlertId) ON DELETE SET NULL
+);
+
+CREATE TABLE MaintenanceActivity (
+  ActivityId       INT AUTO_INCREMENT PRIMARY KEY,
+  JobId            INT NOT NULL,
+  ActivityTypeId   INT NOT NULL,
+  DiagnosticResult VARCHAR(255) NULL,
+  RepeatFault      BOOLEAN NOT NULL DEFAULT FALSE,
+  WarrantyClaim    BOOLEAN NOT NULL DEFAULT FALSE,
+  CONSTRAINT FK_MaintenanceActivity_MaintenanceJob FOREIGN KEY (JobId) REFERENCES MaintenanceJob(JobId) ON DELETE CASCADE,
+  CONSTRAINT FK_MaintenanceActivity_ActivityType FOREIGN KEY (ActivityTypeId) REFERENCES ActivityType(ActivityTypeId)
+);
+
+CREATE TABLE ActivityAssignment (
+  AssignmentId INT AUTO_INCREMENT PRIMARY KEY,
+  ActivityId   INT NOT NULL,
+  MechanicId   INT NOT NULL,
+  LabourHours  DECIMAL(6,2) NOT NULL,
+  CONSTRAINT CHK_ActivityAssignment_LabourHours CHECK (LabourHours > 0),
+  CONSTRAINT UQ_ActivityAssignment UNIQUE (ActivityId, MechanicId),
+  CONSTRAINT FK_ActivityAssignment_MaintenanceActivity FOREIGN KEY (ActivityId) REFERENCES MaintenanceActivity(ActivityId) ON DELETE CASCADE,
+  CONSTRAINT FK_ActivityAssignment_Mechanic FOREIGN KEY (MechanicId) REFERENCES Mechanic(MechanicId)
+);
