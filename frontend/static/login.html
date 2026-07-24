@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sign in — Smart Fleet Management</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="login-body">
+  <main class="login-card">
+    <h1>🚚 Smart Fleet Management</h1>
+    <p class="login-sub">Sign in to continue</p>
+
+    <form id="login-form">
+      <label>
+        Username
+        <input id="username" name="username" type="text" autocomplete="username" required autofocus />
+      </label>
+      <label>
+        Password
+        <input id="password" name="password" type="password" autocomplete="current-password" required />
+      </label>
+      <button type="submit" id="submit-btn">Sign in</button>
+      <p id="error" class="login-error" hidden></p>
+    </form>
+
+    <div class="login-hint">
+      <strong>Demo accounts</strong>
+      <p class="login-hint-sub">One per role — click to fill the form.</p>
+      <!-- Credentials mirror db/init/02_seed.sql (dev seed data only). -->
+      <div class="demo-grid" id="demo-accounts">
+        <button type="button" class="demo-account" data-username="admin" data-password="admin123">
+          <span class="demo-role">Admin</span>
+          <span class="demo-creds">admin / admin123</span>
+        </button>
+        <button type="button" class="demo-account" data-username="auditor1" data-password="auditor123">
+          <span class="demo-role">Auditor</span>
+          <span class="demo-creds">auditor1 / auditor123</span>
+        </button>
+        <button type="button" class="demo-account" data-username="hn_manager" data-password="depot123">
+          <span class="demo-role">Depot Manager</span>
+          <span class="demo-creds">hn_manager / depot123</span>
+        </button>
+        <button type="button" class="demo-account" data-username="hcmc_workshop" data-password="workshop123">
+          <span class="demo-role">Workshop Manager</span>
+          <span class="demo-creds">hcmc_workshop / workshop123</span>
+        </button>
+        <button type="button" class="demo-account" data-username="safety1" data-password="safety123">
+          <span class="demo-role">Safety Officer</span>
+          <span class="demo-creds">safety1 / safety123</span>
+        </button>
+        <button type="button" class="demo-account" data-username="jdriver" data-password="driver123">
+          <span class="demo-role">Driver</span>
+          <span class="demo-creds">jdriver / driver123</span>
+        </button>
+        <button type="button" class="demo-account" data-username="jmechanic" data-password="mechanic123">
+          <span class="demo-role">Mechanic</span>
+          <span class="demo-creds">jmechanic / mechanic123</span>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <script src="api.js"></script>
+  <script src="login.js"></script>
+</body>
+</html>

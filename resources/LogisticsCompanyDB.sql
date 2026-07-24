@@ -1,6 +1,6 @@
-DROP DATABASE LogisticsCompanyDB;
+DROP DATABASE IF EXISTS LogisticsCompanyDB;
 CREATE DATABASE LogisticsCompanyDB;
-USE DATABASE LogisticsCompanyDB;
+USE LogisticsCompanyDB;
 
 CREATE TABLE Depot (
   DepotId        INT AUTO_INCREMENT PRIMARY KEY,
@@ -97,6 +97,35 @@ CREATE TABLE Mechanic (
   EmploymentStatus   VARCHAR(20) NOT NULL DEFAULT 'Active',
   CONSTRAINT UQ_Mechanic_MechanicCode UNIQUE (MechanicCode),
   CONSTRAINT FK_Mechanic_Workshop FOREIGN KEY (WorkshopId) REFERENCES Workshop(WorkshopId)
+);
+
+CREATE TABLE Role (
+  RoleId      INT AUTO_INCREMENT PRIMARY KEY,
+  RoleName    VARCHAR(50)  NOT NULL,
+  Description VARCHAR(255) NULL,
+  CONSTRAINT UQ_Role_RoleName UNIQUE (RoleName)
+);
+
+CREATE TABLE `User` (
+  UserId        INT AUTO_INCREMENT PRIMARY KEY,
+  Username      VARCHAR(50)  NOT NULL,
+  Email         VARCHAR(100) NOT NULL,
+  PasswordHash  VARCHAR(255) NOT NULL,
+  RoleId        INT NOT NULL,
+  DriverId      INT NULL,
+  MechanicId    INT NULL,
+  DepotId       INT NULL,
+  WorkshopId    INT NULL,
+  IsActive      BOOLEAN  NOT NULL DEFAULT TRUE,
+  LastLoginAt   DATETIME NULL,
+  CreatedAt     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT UQ_User_Username UNIQUE (Username),
+  CONSTRAINT UQ_User_Email    UNIQUE (Email),
+  CONSTRAINT FK_User_Role     FOREIGN KEY (RoleId)     REFERENCES Role(RoleId),
+  CONSTRAINT FK_User_Driver   FOREIGN KEY (DriverId)   REFERENCES Driver(DriverId)     ON DELETE SET NULL,
+  CONSTRAINT FK_User_Mechanic FOREIGN KEY (MechanicId) REFERENCES Mechanic(MechanicId) ON DELETE SET NULL,
+  CONSTRAINT FK_User_Depot    FOREIGN KEY (DepotId)    REFERENCES Depot(DepotId)       ON DELETE SET NULL,
+  CONSTRAINT FK_User_Workshop FOREIGN KEY (WorkshopId) REFERENCES Workshop(WorkshopId) ON DELETE SET NULL
 );
 
 CREATE TABLE DriverDepotHistory (
