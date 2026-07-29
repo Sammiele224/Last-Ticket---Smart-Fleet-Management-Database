@@ -8,6 +8,7 @@ if (API.token()) {
 
 const form = document.getElementById("login-form");
 const errorEl = document.getElementById("error");
+const errorTitle = document.getElementById("error-title");
 const submitBtn = document.getElementById("submit-btn");
 const usernameEl = document.getElementById("username");
 const passwordEl = document.getElementById("password");
@@ -32,7 +33,8 @@ form.addEventListener("submit", async (e) => {
     await API.login(usernameEl.value, passwordEl.value);
     window.location.replace(API.HOME_PAGE);
   } catch (err) {
-    errorEl.textContent = err.message;
+    // Show the backend message as the box title; the subtitle is static help.
+    errorTitle.textContent = err.message || "Username or password incorrect";
     errorEl.hidden = false;
     submitBtn.disabled = false;
     submitBtn.textContent = "Sign in";

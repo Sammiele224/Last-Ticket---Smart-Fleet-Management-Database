@@ -3,61 +3,91 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Sign in — Smart Fleet Management</title>
+  <title>Sign in — Last Ticket Logistics</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body class="login-body">
-  <main class="login-card">
-    <h1>🚚 Smart Fleet Management</h1>
-    <p class="login-sub">Sign in to continue</p>
+<body class="auth-body">
+  <!-- Navy brand band across the top -->
+  <header class="auth-band">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 130 56" aria-hidden="true">
+        <path d="M6 10 H92 L124 28 L92 46 H6 A6 6 0 0 1 0 40 V16 A6 6 0 0 1 6 10 Z"
+              fill="none" stroke="currentColor" stroke-width="4"/>
+        <circle cx="20" cy="28" r="2.3" fill="currentColor"/>
+        <circle cx="33" cy="28" r="2.3" fill="currentColor"/>
+        <circle cx="46" cy="28" r="2.3" fill="currentColor"/>
+        <circle cx="59" cy="28" r="2.3" fill="currentColor"/>
+        <circle cx="82" cy="28" r="6" fill="#f26a21"/>
+      </svg>
+      <span class="brand-wordmark">
+        <span class="brand-name">LAST TICKET</span>
+        <span class="brand-sub">LOGISTICS</span>
+      </span>
+    </div>
+  </header>
 
-    <form id="login-form">
-      <label>
-        Username
-        <input id="username" name="username" type="text" autocomplete="username" required autofocus />
-      </label>
-      <label>
-        Password
-        <input id="password" name="password" type="password" autocomplete="current-password" required />
-      </label>
-      <button type="submit" id="submit-btn">Sign in</button>
-      <p id="error" class="login-error" hidden></p>
-    </form>
+  <main class="auth-main">
+    <div class="auth-card">
+      <h1 class="auth-title">Sign in</h1>
+      <p class="auth-subtitle">Use your fleet account</p>
 
-    <div class="login-hint">
-      <strong>Demo accounts</strong>
-      <p class="login-hint-sub">One per role — click to fill the form.</p>
-      <!-- Credentials mirror db/init/02_seed.sql (dev seed data only). -->
-      <div class="demo-grid" id="demo-accounts">
-        <button type="button" class="demo-account" data-username="admin" data-password="admin123">
-          <span class="demo-role">Admin</span>
-          <span class="demo-creds">admin / admin123</span>
-        </button>
-        <button type="button" class="demo-account" data-username="auditor1" data-password="auditor123">
-          <span class="demo-role">Auditor</span>
-          <span class="demo-creds">auditor1 / auditor123</span>
-        </button>
-        <button type="button" class="demo-account" data-username="hn_manager" data-password="depot123">
-          <span class="demo-role">Depot Manager</span>
-          <span class="demo-creds">hn_manager / depot123</span>
-        </button>
-        <button type="button" class="demo-account" data-username="hcmc_workshop" data-password="workshop123">
-          <span class="demo-role">Workshop Manager</span>
-          <span class="demo-creds">hcmc_workshop / workshop123</span>
-        </button>
-        <button type="button" class="demo-account" data-username="safety1" data-password="safety123">
-          <span class="demo-role">Safety Officer</span>
-          <span class="demo-creds">safety1 / safety123</span>
-        </button>
-        <button type="button" class="demo-account" data-username="jdriver" data-password="driver123">
-          <span class="demo-role">Driver</span>
-          <span class="demo-creds">jdriver / driver123</span>
-        </button>
-        <button type="button" class="demo-account" data-username="jmechanic" data-password="mechanic123">
-          <span class="demo-role">Mechanic</span>
-          <span class="demo-creds">jmechanic / mechanic123</span>
-        </button>
-      </div>
+      <form id="login-form" novalidate>
+        <label class="field">
+          <span class="field-label">Username</span>
+          <input id="username" name="username" type="text" placeholder="depot.hn"
+                 autocomplete="username" required autofocus />
+        </label>
+
+        <label class="field">
+          <span class="field-label">Password</span>
+          <input id="password" name="password" type="password"
+                 autocomplete="current-password" required />
+        </label>
+
+        <!-- Titled error box (matches the design) -->
+        <div id="error" class="auth-error" hidden>
+          <strong id="error-title">Username or password incorrect</strong>
+          <span id="error-detail">Check them and try again</span>
+        </div>
+
+        <button type="submit" id="submit-btn" class="auth-submit">Sign in</button>
+      </form>
+
+      <details class="demo-panel">
+        <summary>Demo accounts (dev only)</summary>
+        <p class="demo-help">One per role — click to fill the form.</p>
+        <!-- Credentials mirror db/init/02_seed.sql (dev seed data only). -->
+        <div class="demo-grid" id="demo-accounts">
+          <button type="button" class="demo-account" data-username="admin" data-password="admin123">
+            <span class="demo-role">Admin</span>
+            <span class="demo-creds">admin / admin123</span>
+          </button>
+          <button type="button" class="demo-account" data-username="auditor1" data-password="auditor123">
+            <span class="demo-role">Auditor</span>
+            <span class="demo-creds">auditor1 / auditor123</span>
+          </button>
+          <button type="button" class="demo-account" data-username="hn_manager" data-password="depot123">
+            <span class="demo-role">Depot Manager</span>
+            <span class="demo-creds">hn_manager / depot123</span>
+          </button>
+          <button type="button" class="demo-account" data-username="hcmc_workshop" data-password="workshop123">
+            <span class="demo-role">Workshop Manager</span>
+            <span class="demo-creds">hcmc_workshop / workshop123</span>
+          </button>
+          <button type="button" class="demo-account" data-username="safety1" data-password="safety123">
+            <span class="demo-role">Safety Officer</span>
+            <span class="demo-creds">safety1 / safety123</span>
+          </button>
+          <button type="button" class="demo-account" data-username="jdriver" data-password="driver123">
+            <span class="demo-role">Driver</span>
+            <span class="demo-creds">jdriver / driver123</span>
+          </button>
+          <button type="button" class="demo-account" data-username="jmechanic" data-password="mechanic123">
+            <span class="demo-role">Mechanic</span>
+            <span class="demo-creds">jmechanic / mechanic123</span>
+          </button>
+        </div>
+      </details>
     </div>
   </main>
 

@@ -1,12 +1,12 @@
 // Dashboard page. Shows how a page is built on top of the shared kit:
 //   1. API.requireAuth()  — redirect to login if not signed in
-//   2. UI.mountHeader()   — draw the shared top bar + health badge
+//   2. SiteHeader.mount() — draw the shared, role-aware top bar
 //   3. API.get(...)       — call the API (Bearer token added for you)
 //   4. UI.renderTiles / renderTable — draw the results
 
 async function load() {
   if (!API.requireAuth()) return;
-  UI.mountHeader({ active: "index.html" });
+  await SiteHeader.mount();
 
   // Confirm the token is still valid before loading data (redirects on 401).
   try {

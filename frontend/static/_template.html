@@ -3,13 +3,14 @@
   STARTER PAGE — copy this file to build a new page.
 
   1. Copy:      cp _template.html vehicles.html
-  2. Add a link so it shows in the top nav. Either edit the NAV array in
-     ui.js, or pass your own list, e.g.:
-        UI.mountHeader({ active: "vehicles.html", nav: [
-          { label: "Dashboard", href: "index.html" },
-          { label: "Vehicles",  href: "vehicles.html" },
-        ]});
+  2. Give the header your page's nav key so its link highlights. The nav lives
+     in components/site-header.js (SiteHeader.GROUPS). Keys are the item `key`
+     values, e.g. "vehicles", "drivers", "safety-events".
+        SiteHeader.mount({ active: "vehicles" });
   3. Replace the load() body with your own API calls + rendering.
+
+  The header is ROLE-AWARE: it only shows links the signed-in user is allowed
+  to open (it reads GET /api/resources). You don't configure that per page.
 
   Discover what you can call: sign in, then open http://localhost:8000/docs
   or GET /api/resources (it lists every resource your role can read/write).
@@ -22,8 +23,8 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Shared top bar (title, nav, health badge, user, sign-out). -->
-  <header id="app-header"></header>
+  <!-- Shared branded, role-aware top bar. Its CSS loads itself. -->
+  <div id="site-header"></div>
 
   <main>
     <section class="panel">
@@ -34,16 +35,17 @@
 
   <footer><p>LogisticsCompanyDB · FastAPI + MySQL</p></footer>
 
-  <!-- The shared kit. Always load api.js then ui.js before your page script. -->
+  <!-- Always load api.js, then the header component, then ui.js, then your script. -->
   <script src="api.js"></script>
+  <script src="components/site-header.js"></script>
   <script src="ui.js"></script>
   <script>
     async function load() {
       // 1. Require a signed-in user (redirects to login if not).
       if (!API.requireAuth()) return;
 
-      // 2. Draw the shared header.
-      UI.mountHeader({ active: "_template.html" });
+      // 2. Draw the shared header. Pass this page's nav key to highlight it.
+      await SiteHeader.mount({ active: "" });
 
       // 3. Call the API — the Bearer token is added for you.
       try {

@@ -7,8 +7,8 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Shared top bar is injected by UI.mountHeader() -->
-  <header id="app-header"></header>
+  <!-- Shared branded top bar (role-aware) is injected by SiteHeader.mount() -->
+  <div id="site-header"></div>
 
   <main>
     <section class="tiles" id="tiles"><!-- stat tiles injected here --></section>
@@ -32,6 +32,7 @@
   <footer><p>LogisticsCompanyDB · FastAPI + MySQL · demo dashboard</p></footer>
 
   <script src="api.js"></script>
+  <script src="components/site-header.js"></script>
   <script src="ui.js"></script>
   <script src="app.js"></script>
 </body>

@@ -90,7 +90,10 @@ referentially-consistent data to show immediately.
 │   └── static/               # HTML pages + shared kit
 │       ├── index.html, login.html, _template.html
 │       ├── api.js            # Shared kit: auth + fetch helpers
-│       ├── ui.js             # Shared kit: header + render helpers
+│       ├── ui.js             # Shared kit: table/tile render helpers
+│       ├── components/       # Reusable UI components
+│       │   ├── site-header.js   # Branded, role-aware top nav bar
+│       │   └── site-header.css
 │       ├── app.js, login.js  # Page scripts
 │       └── styles.css
 └── resources/                # Original schema.sql + ER diagram
@@ -260,8 +263,11 @@ small shared kit means you never rewrite login, tokens, or the top bar:
   `API.currentUser()`, and `API.get() / post() / put() / del()`. These attach
   the `Authorization: Bearer <token>` header for you and bounce the user to the
   login page on a `401`.
-- **`ui.js`** — `UI.mountHeader()` (the shared top bar + nav + health badge),
-  `UI.renderTable()`, `UI.renderTiles()`, `UI.escapeHtml()`.
+- **`components/site-header.js`** — `SiteHeader.mount()`, the shared branded,
+  **role-aware** top navigation bar. It only shows links the signed-in user is
+  allowed to open (it reads `GET /api/resources`), so the menu never drifts from
+  the backend's RBAC policy. Its CSS (`components/site-header.css`) loads itself.
+- **`ui.js`** — `UI.renderTable()`, `UI.renderTiles()`, `UI.escapeHtml()`.
 
 **Steps:**
 
@@ -273,26 +279,30 @@ Then edit the new file — the template already wires up auth and the header, so
 you only change the API calls and markup:
 
 ```html
-<header id="app-header"></header>
+<div id="site-header"></div>
 <main>
   <div class="table-wrap"><table id="data"></table></div>
 </main>
 
 <script src="api.js"></script>
+<script src="components/site-header.js"></script>
 <script src="ui.js"></script>
 <script>
   async function load() {
-    if (!API.requireAuth()) return;              // redirect if not signed in
-    UI.mountHeader({ active: "vehicles.html" }); // shared top bar
+    if (!API.requireAuth()) return;                 // redirect if not signed in
+    await SiteHeader.mount({ active: "vehicles" });  // shared, role-aware top bar
     UI.renderTable("data", await API.get("/api/vehicles"));
   }
   load();
 </script>
 ```
 
-Add your page to the top-nav by editing the `NAV` array in
-[`frontend/static/ui.js`](frontend/static/ui.js) (or pass `nav` to
-`UI.mountHeader`).
+To add a page to the top-nav, add an item to the relevant group in
+`SiteHeader.GROUPS` in
+[`frontend/static/components/site-header.js`](frontend/static/components/site-header.js).
+Give it a `resource` slug and it appears only for roles allowed to read that
+resource; use `roles: [...]` for non-table pages. Pass the item's `key` as
+`active` to highlight it.
 
 **Live-reload:** the stack bind-mounts `frontend/static/` into nginx, so you
 just **save the file and refresh the browser** — no rebuild. (After changing
