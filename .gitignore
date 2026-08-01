@@ -1,0 +1,39 @@
+# Environment (contains local secrets/ports)
+.env
+.env.*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.sqlite
+*.db
+
+# Frontend dependencies and build outputs
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+build/
+coverage/
+
+# Logs
+logs/
+*.log
+
+# Certificates and keys
+*.pem
+*.key
+*.crt
+
+# Local test scaffolding (kept locally, not shipped)
+backend/pytest.ini
+backend/requirements-dev.txt
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+.vscode/settings.json
