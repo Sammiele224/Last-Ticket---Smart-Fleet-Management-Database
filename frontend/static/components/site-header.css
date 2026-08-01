@@ -115,7 +115,10 @@
   font-size: 0.82rem;
   color: rgba(255, 255, 255, 0.75);
   white-space: nowrap;
+  text-decoration: none;
 }
+.site-header .sh-user:hover,
+.site-header .sh-user.active { color: #fff; text-decoration: underline; }
 .site-header .sh-signout {
   background: none;
   border: none;

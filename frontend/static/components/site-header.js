@@ -155,7 +155,7 @@ const SiteHeader = (() => {
       </a>
       <nav class="sh-nav">${groupsHtml}</nav>
       <div class="sh-right">
-        <span class="sh-user">${userLabel}</span>
+        <a class="sh-user${active === "profile" ? " active" : ""}" href="profile.html">${userLabel}</a>
         <button type="button" class="sh-signout">Sign out</button>
       </div>`;
 

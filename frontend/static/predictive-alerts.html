@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Predictive Alerts — Last Ticket Logistics</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg" />
+  <link rel="stylesheet" href="colors.css" />
+  <link rel="stylesheet" href="maintenance.css" />
+</head>
+<body class="mnt-body">
+  <div id="site-header"></div>
+
+  <main class="mnt-main">
+    <div class="mnt-page-header">
+      <div>
+        <h1>Predictive Alerts</h1>
+        <p class="mnt-subtitle" id="subtitle">Loading…</p>
+      </div>
+    </div>
+
+    <div class="mnt-toolbar">
+      <div class="mnt-pills" id="tabs">
+        <button type="button" class="mnt-pill active" data-tab="unactioned">Unactioned</button>
+        <button type="button" class="mnt-pill" data-tab="acknowledged">Acknowledged</button>
+        <button type="button" class="mnt-pill" data-tab="resolved">Resolved</button>
+      </div>
+      <div class="mnt-toolbar-spacer"></div>
+      <div class="mnt-search">
+        🔍 <input id="search" type="text" placeholder="Vehicle or alert type" />
+      </div>
+    </div>
+
+    <section class="mnt-card">
+      <div class="mnt-row-list" id="list">
+        <div class="mnt-state">Loading…</div>
+      </div>
+    </section>
+  </main>
+
+  <footer><p style="text-align:center;color:var(--auth-muted);font-size:0.8rem;padding:1.5rem;">LogisticsCompanyDB · FastAPI + MySQL</p></footer>
+
+  <!-- Escalate confirmation -->
+  <div class="mnt-modal-backdrop" id="escalate-modal" hidden>
+    <div class="mnt-modal">
+      <h3>Escalate this alert?</h3>
+      <p class="mnt-modal-subtitle">Notifies the depot supervisor immediately.</p>
+      <div class="mnt-modal-error" id="escalate-error"></div>
+      <div class="mnt-modal-actions">
+        <button type="button" class="mnt-btn mnt-btn-outline" id="escalate-cancel">Cancel</button>
+        <button type="button" class="mnt-btn mnt-btn-warn" id="escalate-confirm">Escalate</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Schedule inspection -->
+  <div class="mnt-modal-backdrop" id="schedule-modal" hidden>
+    <div class="mnt-modal">
+      <h3>Schedule Inspection</h3>
+      <p class="mnt-modal-subtitle" id="schedule-subtitle"></p>
+      <form id="schedule-form">
+        <div class="mnt-field">
+          <label for="schedule-workshop">Workshop</label>
+          <select id="schedule-workshop" required></select>
+        </div>
+        <div class="mnt-field-row">
+          <div class="mnt-field">
+            <label for="schedule-date">Date</label>
+            <input id="schedule-date" type="date" required />
+          </div>
+          <div class="mnt-field">
+            <label for="schedule-time">Time</label>
+            <input id="schedule-time" type="time" required />
+          </div>
+        </div>
+        <div class="mnt-field">
+          <label for="schedule-notes">Notes for mechanic</label>
+          <textarea id="schedule-notes" placeholder="Check coolant lines before test drive"></textarea>
+        </div>
+        <p class="mnt-modal-note">Saved as the diagnostic note on an auto-created "Inspection" activity — there's no separate notes field on a job.</p>
+        <div class="mnt-modal-error" id="schedule-error"></div>
+        <div class="mnt-modal-actions">
+          <button type="button" class="mnt-btn mnt-btn-outline" id="schedule-cancel">Cancel</button>
+          <button type="submit" class="mnt-btn mnt-btn-dark">Schedule &amp; create job</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="api.js"></script>
+  <script src="components/site-header.js"></script>
+  <script src="ui.js"></script>
+  <script src="maintenance-data.js"></script>
+  <script src="predictive-alerts.js"></script>
+</body>
+</html>

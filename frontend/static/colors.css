@@ -37,7 +37,7 @@
   --warning: #f97316;
   --bad: #ef4444;
 
-  /* --- Auth surface (light theme: login page only) --- */
+  /* --- Auth surface (light theme: login page) --- */
   --auth-bg: #ffffff;
   --auth-text: #1f2430;
   --auth-muted: #6b7280;
@@ -46,4 +46,15 @@
   /* --- Header dropdown (light popover on the dark top bar) --- */
   --drop-bg: #ecebf7;
   --drop-hover: #dcdbf0;
+
+  /* --- Light app surface (COS20031.pdf mockup: Fleet/Safety/Maintenance/Admin
+     pages) --- The approved mockup renders the whole app in the same light,
+     cream-and-white theme as the login page, not the dark theme above. The
+     dark tokens stay in this file because existing pages (index.html,
+     _template.html-based pages) still use them — swapping the whole app to
+     this palette is a cross-cutting call for the team to make together, not
+     a solo edit. New pages built against the mockup should use these. */
+  --page-bg: #f5f5f2;
+  --card-bg: #ffffff;
+  --card-border: #e5e5e1;
 }
