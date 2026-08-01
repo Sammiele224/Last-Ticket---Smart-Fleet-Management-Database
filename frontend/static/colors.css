@@ -1,0 +1,49 @@
+/* colors.css — the single source of truth for every color in the app.
+   Load it BEFORE styles.css (and before any page-specific stylesheet) so its
+   custom properties are available everywhere:
+
+     <link rel="stylesheet" href="colors.css" />
+     <link rel="stylesheet" href="styles.css" />
+
+   Use the variables, never hard-code a hex value in a new stylesheet:
+     .my-thing { background: var(--panel); color: var(--text); }
+
+   These values currently also exist inlined in styles.css (:root) and in
+   components/site-header.css (--sh-navy, --sh-orange, --sh-drop-bg,
+   --sh-drop-hover). This file does not remove those — it's a shared source
+   new pages can pull from without duplicating hex codes again. Migrating the
+   two existing files to reference these instead is a separate, deliberate
+   cleanup (touches shared files every dev depends on — coordinate before
+   doing it, don't do it solo mid-sprint). */
+
+:root {
+  /* --- Brand --- */
+  --brand-navy: #2b2e80;
+  --brand-navy-dark: #23256b;
+  --brand-orange: #f26a21;
+
+  /* --- App surface (dark theme: dashboard + all list/detail pages) --- */
+  --bg: #0f172a;
+  --panel: #1e293b;
+  --panel-2: #273449;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --accent: #38bdf8;
+  --border: #334155;
+
+  /* --- Status / semantic --- */
+  --ok: #22c55e;
+  --caution: #eab308;
+  --warning: #f97316;
+  --bad: #ef4444;
+
+  /* --- Auth surface (light theme: login page only) --- */
+  --auth-bg: #ffffff;
+  --auth-text: #1f2430;
+  --auth-muted: #6b7280;
+  --auth-line: #d7dae1;
+
+  /* --- Header dropdown (light popover on the dark top bar) --- */
+  --drop-bg: #ecebf7;
+  --drop-hover: #dcdbf0;
+}

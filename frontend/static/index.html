@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Smart Fleet Management — Dashboard</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Shared branded top bar (role-aware) is injected by SiteHeader.mount() -->
+  <div id="site-header"></div>
+
+  <main class="page-shell">
+    <section class="page-hero">
+      <div>
+        <p class="eyebrow">Operations console</p>
+        <h1>Fleet operations center</h1>
+        <p>Monitor vehicles, drivers, and depot activity from a calm, modern command view.</p>
+      </div>
+      <div class="hero-badges">
+        <span class="hero-chip">Live data</span>
+        <span class="hero-chip hero-chip-soft">Secure access</span>
+      </div>
+    </section>
+
+    <section class="tiles" id="tiles"><!-- stat tiles injected here --></section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Vehicles</h2>
+        <span class="panel-pill">Fleet inventory</span>
+      </div>
+      <div class="table-wrap"><table id="vehicles"></table></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Drivers</h2>
+        <span class="panel-pill">Team roster</span>
+      </div>
+      <div class="table-wrap"><table id="drivers"></table></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Depots</h2>
+        <span class="panel-pill">Network overview</span>
+      </div>
+      <div class="table-wrap"><table id="depots"></table></div>
+    </section>
+  </main>
+
+  <footer><p>LogisticsCompanyDB · FastAPI + MySQL · demo dashboard</p></footer>
+
+  <script src="api.js"></script>
+  <script src="components/site-header.js"></script>
+  <script src="ui.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

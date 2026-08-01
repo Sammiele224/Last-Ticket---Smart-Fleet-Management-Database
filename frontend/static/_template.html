@@ -1,0 +1,66 @@
+<!doctype html>
+<!--
+  STARTER PAGE — copy this file to build a new page.
+
+  1. Copy:      cp _template.html vehicles.html
+  2. Give the header your page's nav key so its link highlights. The nav lives
+     in components/site-header.js (SiteHeader.GROUPS). Keys are the item `key`
+     values, e.g. "vehicles", "drivers", "safety-events".
+        SiteHeader.mount({ active: "vehicles" });
+  3. Replace the load() body with your own API calls + rendering.
+
+  The header is ROLE-AWARE: it only shows links the signed-in user is allowed
+  to open (it reads GET /api/resources). You don't configure that per page.
+
+  Discover what you can call: sign in, then open http://localhost:8000/docs
+  or GET /api/resources (it lists every resource your role can read/write).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>New Page — Smart Fleet Management</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Shared branded, role-aware top bar. Its CSS loads itself. -->
+  <div id="site-header"></div>
+
+  <main>
+    <section class="panel">
+      <h2>My New Page</h2>
+      <div class="table-wrap"><table id="data"></table></div>
+    </section>
+  </main>
+
+  <footer><p>LogisticsCompanyDB · FastAPI + MySQL</p></footer>
+
+  <!-- Always load api.js, then the header component, then ui.js, then your script. -->
+  <script src="api.js"></script>
+  <script src="components/site-header.js"></script>
+  <script src="ui.js"></script>
+  <script>
+    async function load() {
+      // 1. Require a signed-in user (redirects to login if not).
+      if (!API.requireAuth()) return;
+
+      // 2. Draw the shared header. Pass this page's nav key to highlight it.
+      await SiteHeader.mount({ active: "" });
+
+      // 3. Call the API — the Bearer token is added for you.
+      try {
+        const rows = await API.get("/api/vehicles"); // change to your endpoint
+        UI.renderTable("data", rows);
+      } catch (err) {
+        console.error(err);
+      }
+
+      // Writing data looks like:
+      //   await API.post("/api/vehicle-categories", { CategoryName: "Tanker" });
+      //   await API.put("/api/vehicles/1", { Status: "Maintenance" });
+      //   await API.del("/api/vehicles/8");
+    }
+    load();
+  </script>
+</body>
+</html>
