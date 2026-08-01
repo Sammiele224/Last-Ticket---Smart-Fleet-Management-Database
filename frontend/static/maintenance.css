@@ -241,11 +241,30 @@ body.mnt-body {
 }
 .mnt-modal h3 { margin: 0 0 0.3rem; font-size: 1.1rem; color: var(--auth-text); }
 .mnt-modal .mnt-modal-subtitle { color: var(--auth-muted); font-size: 0.85rem; margin: 0 0 1.1rem; }
-.mnt-modal .mnt-field { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 1rem; }
-.mnt-modal .mnt-field label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #4b5563; }
+/* .mnt-field also appears in plain (non-modal) mnt-card sections — e.g. the
+   inline "New assignment" / "Record outcome" forms on assignments.html and
+   incident-reviews.html — so this is scoped to both, not just .mnt-modal. */
+.mnt-modal .mnt-field,
+.mnt-card .mnt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+}
+.mnt-modal .mnt-field label,
+.mnt-card .mnt-field label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #4b5563;
+}
 .mnt-modal .mnt-field input,
 .mnt-modal .mnt-field select,
-.mnt-modal .mnt-field textarea {
+.mnt-modal .mnt-field textarea,
+.mnt-card .mnt-field input,
+.mnt-card .mnt-field select,
+.mnt-card .mnt-field textarea {
   padding: 0.6rem 0.7rem;
   border: 1px solid var(--auth-line);
   border-radius: 8px;
@@ -253,10 +272,14 @@ body.mnt-body {
   color: var(--auth-text);
   background: #fff;
 }
-.mnt-modal .mnt-field textarea { resize: vertical; min-height: 4.5rem; }
-.mnt-modal .mnt-field-row { display: flex; gap: 0.75rem; }
-.mnt-modal .mnt-field-row .mnt-field { flex: 1; }
-.mnt-modal .mnt-field-check { flex-direction: row; align-items: center; gap: 0.5rem; }
+.mnt-modal .mnt-field textarea,
+.mnt-card .mnt-field textarea { resize: vertical; min-height: 4.5rem; }
+.mnt-modal .mnt-field-row,
+.mnt-card .mnt-field-row { display: flex; gap: 0.75rem; }
+.mnt-modal .mnt-field-row .mnt-field,
+.mnt-card .mnt-field-row .mnt-field { flex: 1; }
+.mnt-modal .mnt-field-check,
+.mnt-card .mnt-field-check { flex-direction: row; align-items: center; gap: 0.5rem; }
 .mnt-modal .mnt-field-check label { text-transform: none; font-weight: 500; font-size: 0.85rem; }
 .mnt-modal-note { font-size: 0.78rem; color: var(--auth-muted); margin: -0.6rem 0 1rem; }
 .mnt-modal-error {
