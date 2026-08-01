@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assignments - LAST TICKET LOGISTICS</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Header chung của hệ thống -->
+  <header class="navbar">
+    <div class="nav-left">
+      <div class="logo">
+        <span class="logo-icon">•••–•</span>
+        <div class="logo-text">
+          <span class="brand-title">LAST TICKET</span>
+          <span class="brand-sub">LOGISTICS</span>
+        </div>
+      </div>
+      <nav class="nav-links">
+        <a href="drivers.html" class="nav-item">Fleet</a>
+        <a href="#" class="nav-item">Safety</a>
+        <a href="#" class="nav-item">Maintenance</a>
+        <a href="#" class="nav-item">Admin</a>
+      </nav>
+    </div>
+    <div class="nav-right">
+      <a href="#" class="signout-link">Sign out</a>
+    </div>
+  </header>
+
+  <main class="main-content">
+    <h1 class="page-title">Assignments</h1>
+    <p class="page-sub mb-20">Ha Noi Central depot · 18 active</p>
+
+    <!-- 1. Bảng danh sách Active Assignments (Phần trên Ảnh 3) -->
+    <div class="card mb-20">
+      <div class="search-box mb-15">
+        <input type="text" placeholder="Driver" class="input-search">
+      </div>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Vehicle</th>
+            <th>Driver</th>
+            <th>From</th>
+            <th>To</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="assignments-tbody">
+          <tr>
+            <td><strong>29H-812.44</strong></td>
+            <td><strong>Nguyen Van An</strong></td>
+            <td>2026-07-01</td>
+            <td>2026-08-15</td>
+            <td><span class="status-tag tag-active">Active</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 2. Khối Form tạo New Assignment (Phần dưới Ảnh 3) -->
+    <div class="card">
+      <h3 class="card-title" style="font-size: 16px; font-weight: bold;">New assignment</h3>
+      
+      <form id="form-new-assignment" onsubmit="handleCreateAssignment(event)">
+        <div class="form-row mt-15">
+          <!-- Select Chọn Vehicle -->
+          <div class="form-group flex-1">
+            <label>Vehicle</label>
+            <select id="select-vehicle" class="input-control">
+              <option value="29H-812.44">29H-812.44 — available</option>
+              <option value="30F-105.67">30F-105.67 — available</option>
+            </select>
+          </div>
+
+          <!-- Select Chọn Driver -->
+          <div class="form-group flex-1">
+            <label>Driver</label>
+            <select id="select-driver" class="input-control" onchange="checkAssignmentEligibility(this.value)">
+              <option value="DRV001">Nguyen Van An — DRV001</option>
+              <option value="DRV012" selected>Pham Duc Thang — DRV012</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Blocked Error Banner (Hiện khi tài xế bị Blocked / Score <= 50) -->
+        <div id="assignment-error-banner" class="alert-banner alert-danger mt-15">
+          <span class="alert-icon">⚠️</span>
+          <div>
+            <strong id="banner-driver-title">Pham Duc Thang cannot be assigned</strong>
+            <p id="banner-driver-desc">Safety score 47 is at or below 50. Complete training to clear this.</p>
+          </div>
+        </div>
+
+        <!-- Nút Create Assignment (Disable khi tài xế bị khóa) -->
+        <button id="btn-create-assignment" type="submit" class="btn-disabled mt-15" disabled>Create assignment</button>
+      </form>
+    </div>
+  </main>
+
+  <script src="fleet-flow.js"></script>
+  <script>
+    // Logic riêng cho trang Assignments
+    function checkAssignmentEligibility(driverCode) {
+      // Tìm tài xế trong mảng driversData (từ fleet-flow.js)
+      const driver = driversData.find(d => d.code === driverCode);
+      const errorBanner = document.getElementById("assignment-error-banner");
+      const createBtn = document.getElementById("btn-create-assignment");
+
+      if (driver && (driver.blocked || driver.score <= 50)) {
+        // Tài xế bị khóa/điểm an toàn thấp => Hiện Banner đỏ + Disable nút
+        document.getElementById("banner-driver-title").innerText = `${driver.name} cannot be assigned`;
+        document.getElementById("banner-driver-desc").innerText = `Safety score ${driver.score} is at or below 50. Complete training to clear this.`;
+        errorBanner.classList.remove("hidden");
+        
+        createBtn.disabled = true;
+        createBtn.className = "btn-disabled mt-15";
+      } else {
+        // Tài xế hợp lệ => Ẩn Banner + Enable nút Create
+        errorBanner.classList.add("hidden");
+        
+        createBtn.disabled = false;
+        createBtn.className = "btn-dark mt-15";
+      }
+    }
+
+    // Xử lý tạo gán xe thành công
+    function handleCreateAssignment(e) {
+      e.preventDefault();
+      const vehicle = document.getElementById("select-vehicle").value;
+      const driverCode = document.getElementById("select-driver").value;
+      const driver = driversData.find(d => d.code === driverCode);
+
+      const tbody = document.getElementById("assignments-tbody");
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><strong>${vehicle}</strong></td>
+        <td><strong>${driver.name}</strong></td>
+        <td>2026-08-01</td>
+        <td>2026-09-01</td>
+        <td><span class="status-tag tag-active">Active</span></td>
+      `;
+      tbody.appendChild(tr);
+      alert("Assignment created successfully!");
+    }
+
+    // Tự động kiểm tra giá trị mặc định khi vừa mở trang
+    document.addEventListener("DOMContentLoaded", () => {
+      const driverSelect = document.getElementById("select-driver");
+      if (driverSelect) checkAssignmentEligibility(driverSelect.value);
+    });
+  </script>
+</body>
+</html>

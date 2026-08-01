@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fleet - LAST TICKET LOGISTICS</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Header chung của hệ thống -->
+  <header class="navbar">
+    <div class="nav-left">
+      <div class="logo">
+        <span class="logo-icon">•••–•</span>
+        <div class="logo-text">
+          <span class="brand-title">LAST TICKET</span>
+          <span class="brand-sub">LOGISTICS</span>
+        </div>
+      </div>
+      <nav class="nav-links">
+        <a href="drivers.html" class="nav-item active">Fleet</a>
+        <a href="#" class="nav-item">Safety</a>
+        <a href="#" class="nav-item">Maintenance</a>
+        <a href="#" class="nav-item">Admin</a>
+      </nav>
+    </div>
+    <div class="nav-right">
+      <a href="#" class="signout-link">Sign out</a>
+    </div>
+  </header>
+
+  <!-- BƯỚC 1: TRANG MẶC ĐỊNH - DRIVERS LIST -->
+  <main class="main-content">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Drivers</h1>
+        <p class="page-sub" id="drivers-summary">38 drivers · 3 blocked</p>
+      </div>
+      <!-- Nút mở Popup Add Driver -->
+      <button class="btn-primary" onclick="openAddDriverModal()">+ Add driver</button>
+    </div>
+
+    <div class="filter-bar">
+      <button class="filter-btn active">Active</button>
+      <button class="filter-btn">Blocked</button>
+    </div>
+
+    <div class="card">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Name</th>
+            <th>Status</th>
+            <th>Safety Score</th>
+          </tr>
+        </thead>
+        <tbody id="drivers-tbody">
+          <!-- Render danh sách tài xế từ JS -->
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  <!-- BƯỚC 2: MODAL ADD DRIVER (Ảnh 1) -->
+  <div id="modal-add-driver" class="modal-overlay hidden">
+    <div class="modal-box modal-sm">
+      <div class="modal-header">
+        <h3 style="font-size: 18px; font-weight: bold;">Add driver</h3>
+        <button class="close-btn" onclick="closeAddDriverModal()">✕</button>
+      </div>
+      <form id="form-add-driver" onsubmit="handleSaveDriver(event)">
+        <div class="modal-body">
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label>Full name</label>
+              <input type="text" id="input-name" class="input-control" placeholder="Nguyen Van An" required>
+            </div>
+            <div class="form-group flex-1">
+              <label>Driver code</label>
+              <input type="text" id="input-code" class="input-control" placeholder="DRV039" required>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Phone</label>
+            <input type="text" id="input-phone" class="input-control" placeholder="0912 448 201" required>
+          </div>
+          <div class="form-group">
+            <label>Emergency contact</label>
+            <input type="text" id="input-emergency" class="input-control" placeholder="0912 448 202">
+          </div>
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label>Depot</label>
+              <select id="select-depot" class="input-control">
+                <option value="Ha Noi Central">Ha Noi Central</option>
+                <option value="Da Nang Depot">Da Nang Depot</option>
+                <option value="HCM Depot">HCM Depot</option>
+              </select>
+            </div>
+            <div class="form-group flex-1">
+              <label>License type</label>
+              <select id="select-license" class="input-control">
+                <option value="Class C">Class C</option>
+                <option value="Class FC">Class FC</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>License expiry</label>
+            <input type="text" id="input-expiry" class="input-control" placeholder="28/07/2026">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-cancel" onclick="closeAddDriverModal()">Cancel</button>
+          <!-- Nút Save driver: Lưu & Đóng popup quay về danh sách -->
+          <button type="submit" class="btn-dark">Save driver</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- BƯỚC 3: MODAL DRIVER DETAIL (Ảnh 2) -->
+  <div id="modal-driver-detail" class="modal-overlay hidden">
+    <div class="modal-box modal-md">
+      <button class="close-btn modal-close-corner" onclick="closeDriverDetailModal()">✕</button>
+      <h2 style="font-size: 20px; font-weight: bold; margin-bottom: 15px;">Driver detail</h2>
+
+      <!-- Banner Cảnh báo Blocked nếu Score <= 50 -->
+      <div id="detail-blocked-banner" class="alert-banner alert-danger flex-between mb-20 hidden">
+        <div class="flex-align">
+          <span class="alert-icon">🔒</span>
+          <div>
+            <strong>Blocked</strong>
+            <p id="detail-blocked-reason">Safety score 47. Cannot be assigned until training is complete.</p>
+          </div>
+        </div>
+        <button class="btn-light-sm">View training</button>
+      </div>
+
+      <!-- Avatar & Tên tài xế -->
+      <div class="driver-profile-header mb-20">
+        <div class="avatar-circle" id="detail-avatar">PT</div>
+        <div>
+          <h2 class="driver-name" id="detail-name">Pham Duc Thang</h2>
+          <p class="driver-sub-code" id="detail-sub-code">DRV012 · Ha Noi Central</p>
+        </div>
+      </div>
+
+      <!-- Khối điểm Safety Score & Open Incidents -->
+      <div class="grid-2col mb-20">
+        <div class="info-card">
+          <span class="card-label">Safety score</span>
+          <span class="score-number" id="detail-score">47</span>
+        </div>
+        <div class="info-card">
+          <span class="card-label">Open Incidents</span>
+          <span class="score-number" id="detail-incidents">2</span>
+        </div>
+      </div>
+
+      <!-- Thông tin Profile -->
+      <div class="card mb-15 inner-card">
+        <h4 class="section-title">Profile</h4>
+        <div class="data-row"><span class="data-label">Phone</span><span id="detail-phone">0975 208 744</span></div>
+        <div class="data-row"><span class="data-label">Emergency contact</span><span id="detail-emergency">0975 208 745</span></div>
+        <div class="data-row"><span class="data-label">License</span><span id="detail-license">Class C, exp 2028-01-09</span></div>
+        <div class="data-row"><span class="data-label">Employment status</span><span id="detail-employment">Active</span></div>
+      </div>
+
+      <!-- Khối Certifications -->
+      <div class="card mb-15 inner-card">
+        <h4 class="section-title">Certifications</h4>
+        <div id="detail-certifications-list"></div>
+      </div>
+
+      <!-- Khối Current Assignment -->
+      <div class="card inner-card">
+        <h4 class="section-title">Current assignment</h4>
+        <div id="detail-assignment-info"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="fleet-flow.js"></script>
+</body>
+</html>

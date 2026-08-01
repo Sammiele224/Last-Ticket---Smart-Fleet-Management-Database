@@ -1,0 +1,193 @@
+:root {
+  --bg: #0f172a;
+  --panel: #1e293b;
+  --panel-2: #273449;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --accent: #38bdf8;
+  --ok: #22c55e;
+  --bad: #ef4444;
+  --border: #334155;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* The top navigation bar is a self-contained component with its own styles:
+   components/site-header.css (loaded by components/site-header.js). */
+
+main { max-width: 1100px; margin: 0 auto; padding: 1.5rem; }
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.tile {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+}
+.tile .value { font-size: 2rem; font-weight: 700; color: var(--accent); }
+.tile .label { font-size: 0.85rem; color: var(--muted); text-transform: capitalize; }
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+.panel h2 { margin: 0 0 1rem; font-size: 1.05rem; }
+
+.table-wrap { overflow-x: auto; }
+
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+th, td {
+  text-align: left;
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+th { color: var(--muted); font-weight: 600; }
+tbody tr:hover { background: var(--panel-2); }
+
+footer { text-align: center; color: var(--muted); font-size: 0.8rem; padding: 1.5rem; }
+
+/* --- Login / auth page (light, brand-matched) ---------------------------- */
+/* Brand palette (also used by components/site-header.css). */
+:root {
+  --brand-navy: #2b2e80;
+  --brand-orange: #f26a21;
+  --auth-text: #1f2430;
+  --auth-muted: #6b7280;
+  --auth-line: #d7dae1;
+}
+
+.auth-body {
+  margin: 0;
+  min-height: 100vh;
+  background: #fff;
+  color: var(--auth-text);
+  display: flex;
+  flex-direction: column;
+}
+
+/* Navy band with the brand mark, top-left. */
+.auth-band {
+  background: var(--brand-navy);
+  padding: 1.4rem 2rem;
+  min-height: 120px;
+  display: flex;
+  align-items: flex-start;
+}
+.brand { display: flex; align-items: center; gap: 0.7rem; color: #fff; }
+.brand-mark { width: 54px; height: 26px; color: #fff; }
+.brand-wordmark { display: flex; flex-direction: column; line-height: 1; }
+.brand-name { font-size: 1.5rem; font-weight: 800; letter-spacing: 0.04em; }
+.brand-sub {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  color: var(--brand-orange);
+  margin-top: 4px;
+}
+
+.auth-main {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  padding: 3rem 1.5rem;
+}
+.auth-card { width: 100%; max-width: 420px; }
+
+.auth-title { font-size: 1.9rem; font-weight: 800; color: var(--brand-navy); margin: 0; }
+.auth-subtitle { margin: 0.25rem 0 2rem; color: var(--auth-muted); font-size: 1rem; }
+
+#login-form { display: flex; flex-direction: column; gap: 1.25rem; }
+.field { display: flex; flex-direction: column; gap: 0.5rem; }
+.field-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #4b5563;
+}
+.field input {
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--auth-line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--auth-text);
+  font-size: 1rem;
+}
+.field input::placeholder { color: #9ca3af; }
+.field input:focus { outline: none; border-color: var(--brand-navy); box-shadow: 0 0 0 3px rgba(43, 46, 128, 0.12); }
+
+/* Titled error box with a red left rule. */
+.auth-error[hidden] { display: none; } /* explicit display below would otherwise beat [hidden] */
+.auth-error {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--auth-line);
+  border-left: 4px solid #e11d2a;
+  border-radius: 6px;
+}
+.auth-error strong { color: #d61f2b; font-size: 0.95rem; }
+.auth-error span { color: var(--auth-muted); font-size: 0.85rem; }
+
+.auth-submit {
+  padding: 0.85rem;
+  border: none;
+  border-radius: 10px;
+  background: var(--brand-navy);
+  color: #fff;
+  font-weight: 700;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.auth-submit:hover { background: #23256b; }
+.auth-submit:disabled { opacity: 0.65; cursor: default; }
+
+/* Collapsible demo-accounts helper (dev convenience, not in the mockup). */
+.demo-panel { margin-top: 2rem; font-size: 0.85rem; color: var(--auth-muted); }
+.demo-panel summary { cursor: pointer; font-weight: 600; color: var(--brand-navy); }
+.demo-help { margin: 0.5rem 0 0.75rem; }
+.demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.5rem;
+}
+.demo-account {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--auth-line);
+  border-radius: 8px;
+  background: #f7f8fa;
+  color: var(--auth-text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.demo-account:hover { border-color: var(--brand-navy); }
+.demo-account:focus-visible { outline: 2px solid var(--brand-navy); outline-offset: 2px; }
+.demo-role { font-size: 0.8rem; font-weight: 700; color: var(--brand-navy); }
+.demo-creds {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.7rem;
+  color: var(--auth-muted);
+  overflow-wrap: anywhere;
+}

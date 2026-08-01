@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Smart Fleet Management — Dashboard</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Shared branded top bar (role-aware) is injected by SiteHeader.mount() -->
+  <div id="site-header"></div>
+
+  <main>
+    <section class="tiles" id="tiles"><!-- stat tiles injected here --></section>
+
+    <section class="panel">
+      <h2>Vehicles</h2>
+      <div class="table-wrap"><table id="vehicles"></table></div>
+    </section>
+
+    <section class="panel">
+      <h2>Drivers</h2>
+      <div class="table-wrap"><table id="drivers"></table></div>
+    </section>
+
+    <section class="panel">
+      <h2>Depots</h2>
+      <div class="table-wrap"><table id="depots"></table></div>
+    </section>
+  </main>
+
+  <footer><p>LogisticsCompanyDB · FastAPI + MySQL · demo dashboard</p></footer>
+
+  <script src="api.js"></script>
+  <script src="components/site-header.js"></script>
+  <script src="ui.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

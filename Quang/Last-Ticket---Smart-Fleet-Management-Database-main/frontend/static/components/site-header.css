@@ -1,0 +1,135 @@
+/* site-header.css — styles for the reusable branded top bar.
+   Loaded automatically by site-header.js, so you normally don't link this
+   yourself. Colors follow the Last Ticket brand (navy + orange). */
+
+.site-header {
+  --sh-navy: #2b2e80;
+  --sh-navy-2: #23256b;
+  --sh-orange: #f26a21;
+  --sh-drop-bg: #ecebf7;
+  --sh-drop-hover: #dcdbf0;
+
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  background: var(--sh-navy);
+  color: #fff;
+  height: 56px;
+  padding: 0 1.25rem;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* --- Brand / logo --- */
+.site-header .sh-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  text-decoration: none;
+  color: #fff;
+  flex: 0 0 auto;
+}
+.site-header .sh-mark { width: 40px; height: 22px; color: #fff; }
+.site-header .sh-wordmark { display: flex; flex-direction: column; line-height: 1; }
+.site-header .sh-name {
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.site-header .sh-sub {
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  color: var(--sh-orange);
+  margin-top: 2px;
+}
+
+/* --- Primary nav (top-level groups) --- */
+.site-header .sh-nav {
+  display: flex;
+  align-items: stretch;
+  gap: 0.25rem;
+  margin-left: 1.5rem;
+  flex: 1 1 auto;
+}
+.site-header .sh-group { position: relative; display: flex; align-items: stretch; }
+
+.site-header .sh-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 100%;
+  padding: 0 0.85rem;
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  color: rgba(255, 255, 255, 0.85);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.site-header .sh-top:hover { color: #fff; }
+.site-header .sh-group.active .sh-top,
+.site-header .sh-group[aria-expanded="true"] .sh-top {
+  color: #fff;
+  border-bottom-color: var(--sh-orange);
+}
+.site-header .sh-caret { font-size: 0.6rem; opacity: 0.8; }
+
+/* single-link group (no dropdown) renders as a plain anchor */
+.site-header a.sh-top { text-decoration: none; }
+
+/* --- Dropdown panel --- */
+.site-header .sh-menu {
+  position: absolute;
+  top: 100%;
+  left: 0.5rem;
+  min-width: 190px;
+  background: var(--sh-drop-bg);
+  border-radius: 0 0 10px 10px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.18);
+  padding: 0.4rem;
+  display: none;
+  flex-direction: column;
+}
+.site-header .sh-group.open .sh-menu { display: flex; }
+
+.site-header .sh-item {
+  display: block;
+  padding: 0.55rem 0.85rem;
+  border-radius: 7px;
+  color: var(--sh-navy);
+  text-decoration: none;
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+.site-header .sh-item:hover { background: var(--sh-drop-hover); }
+.site-header .sh-item.active { font-weight: 700; }
+
+/* --- Right side --- */
+.site-header .sh-right { display: flex; align-items: center; gap: 0.9rem; flex: 0 0 auto; }
+.site-header .sh-user {
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.75);
+  white-space: nowrap;
+}
+.site-header .sh-signout {
+  background: none;
+  border: none;
+  color: #fff;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  padding: 0.3rem 0.2rem;
+}
+.site-header .sh-signout:hover { color: var(--sh-orange); }
+
+/* --- Small screens: nav scrolls horizontally, hide the user label --- */
+@media (max-width: 720px) {
+  .site-header .sh-nav { overflow-x: auto; margin-left: 0.75rem; }
+  .site-header .sh-user { display: none; }
+  .site-header .sh-wordmark { display: none; }
+}
