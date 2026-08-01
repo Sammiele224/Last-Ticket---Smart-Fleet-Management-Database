@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Safety Events</title>
+
+
+    <!-- Global CSS -->
+    <link rel="stylesheet" href="colors.css">
+    <link rel="stylesheet" href="styles.css">
+
+    <!-- Header CSS -->
+    <link rel="stylesheet" href="components/site-header.css">
+
+    <!-- Safety CSS -->
+    <link rel="stylesheet" href="safety-events.css">
+
+
+</head>
+
+
+<body>
+
+
+    <!-- Header component -->
+
+    <div id="site-header"></div>
+
+
+
+    <main class="safety-page">
+
+
+        <h1>
+            Safety Events
+        </h1>
+
+
+        <p id="subtitle">
+            Global safety - 8 events this week - 1 critical
+        </p>
+
+
+
+
+        <!-- FILTER AREA -->
+
+        <section class="safety-filter-area">
+
+
+            <!-- Driver search -->
+
+            <div class="search-box">
+
+                <input
+                    id="search"
+                    type="text"
+                    placeholder="Driver"
+                >
+
+                <span>
+                    🔍
+                </span>
+
+            </div>
+
+
+
+
+
+            <!-- Vehicle search -->
+
+
+            <div class="search-box">
+
+                <input
+                    id="vehicle-search"
+                    type="text"
+                    placeholder="Vehicles"
+                >
+
+                <span>
+                    🔍
+                </span>
+
+            </div>
+
+
+
+
+
+
+
+            <!-- FILTER ROW -->
+
+
+            <div class="filter-row">
+
+
+
+                <!-- Filter button -->
+
+
+                <button class="filter-btn">
+
+                    <span class="filter-icon">
+                        ⚱
+                    </span>
+
+                    Filter
+
+                </button>
+
+
+
+
+
+
+
+                <!-- Depot -->
+
+
+                <select 
+                    id="depot-filter"
+                    class="filter-select"
+                >
+
+                    <option value="">
+                        Depot
+                    </option>
+
+                </select>
+
+
+
+
+
+
+
+                <!-- Event type -->
+
+
+                <select 
+                    id="type-filter"
+                    class="filter-select"
+                >
+
+                    <option value="">
+                        Event type
+                    </option>
+
+                </select>
+
+
+
+
+
+
+
+                <!-- Severity -->
+
+
+                <select 
+                    id="severity-filter"
+                    class="filter-select"
+                >
+
+                    <option value="">
+                        Severity
+                    </option>
+
+                </select>
+
+
+
+
+
+
+
+                <!-- Day range -->
+
+
+                <button class="filter-select day-range">
+
+                    Day range >
+
+                </button>
+
+
+
+            </div>
+
+
+
+        </section>
+
+
+
+
+
+
+
+
+        <!-- DATA TABLE -->
+
+
+        <section class="table-card">
+
+
+            <table>
+
+
+                <thead>
+
+
+                    <tr>
+
+
+                        <th>
+                            Driver
+                        </th>
+
+
+                        <th>
+                            Vehicle
+                        </th>
+
+
+                        <th>
+                            Depot
+                        </th>
+
+
+                        <th>
+                            Event Type
+                        </th>
+
+
+                        <th>
+                            Severity
+                        </th>
+
+
+                        <th>
+                            Timestamp
+                        </th>
+
+
+                        <th>
+                            Odometer
+                        </th>
+
+
+                    </tr>
+
+
+                </thead>
+
+
+
+
+
+                <tbody id="rows">
+
+
+                </tbody>
+
+
+
+
+            </table>
+
+
+
+        </section>
+
+
+
+
+    </main>
+
+
+
+
+
+
+
+    <footer>
+
+        LogisticsCompanyDB - FastAPI + MySQL
+
+    </footer>
+
+
+
+
+
+
+
+
+    <!-- JavaScript -->
+
+
+    <script src="api.js"></script>
+
+    <script src="components/site-header.js"></script>
+
+    <script src="ui.js"></script>
+
+    <script src="safety-events.js"></script>
+
+
+
+
+</body>
+
+
+</html>

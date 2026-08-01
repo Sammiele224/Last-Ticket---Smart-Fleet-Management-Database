@@ -13,10 +13,15 @@
 * { box-sizing: border-box; }
 
 body {
-  margin: 0;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  background: var(--bg);
-  color: var(--text);
+
+    margin:0;
+
+    font-family:system-ui;
+
+    background:#ffffff;
+
+    color:#1e293b;
+
 }
 
 /* The top navigation bar is a self-contained component with its own styles:
@@ -190,4 +195,114 @@ footer { text-align: center; color: var(--muted); font-size: 0.8rem; padding: 1.
   font-size: 0.7rem;
   color: var(--auth-muted);
   overflow-wrap: anywhere;
+}
+.severity-badge{
+
+padding:5px 14px;
+
+border-radius:20px;
+
+font-weight:700;
+
+font-size:14px;
+
+}
+
+
+
+.severity-badge.low{
+
+background:#fee2e2;
+
+color:#dc2626;
+
+}
+
+
+
+.severity-badge.medium{
+
+background:#fde68a;
+
+color:#92400e;
+
+}
+
+
+
+.severity-badge.high{
+
+background:#fed7aa;
+
+color:#c2410c;
+
+}
+
+
+
+.severity-badge.critical{
+
+background:#fecaca;
+
+color:#b91c1c;
+
+}
+
+
+
+.safety-toolbar{
+
+margin-bottom:30px;
+
+}
+
+
+
+.search-box input{
+
+width:100%;
+
+max-width:900px;
+
+height:50px;
+
+padding:0 20px;
+
+border:2px solid #ddd;
+
+border-radius:12px;
+
+font-size:16px;
+
+margin-bottom:15px;
+
+}
+
+
+
+.filter-row{
+
+display:flex;
+
+gap:15px;
+
+}
+
+
+
+.filter-row select,
+.filter-btn{
+
+height:45px;
+
+padding:0 20px;
+
+border-radius:12px;
+
+border:2px solid #ddd;
+
+background:white;
+
+color:#6b7280;
+
 }

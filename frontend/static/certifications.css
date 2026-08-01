@@ -1,0 +1,344 @@
+/* ================= GLOBAL ================= */
+
+html,
+body {
+
+    background:#ffffff !important;
+
+    color:#1e293b;
+
+}
+
+
+
+#app,
+main,
+.cert-page {
+
+    background:#ffffff !important;
+
+}
+
+
+
+.cert-page{
+
+    max-width:1100px;
+
+    margin:auto;
+
+    padding:55px 40px;
+
+    min-height:100vh;
+
+}
+
+
+
+/* ================= HEADER ================= */
+
+
+.cert-header{
+
+    display:flex;
+
+    justify-content:space-between;
+
+    align-items:center;
+
+}
+
+
+
+.cert-page h1{
+
+    color:#2b2e80;
+
+    font-size:38px;
+
+    font-weight:800;
+
+    margin-bottom:10px;
+
+}
+
+
+
+#subtitle{
+
+    color:#64748b;
+
+    font-size:18px;
+
+    margin-bottom:30px;
+
+}
+
+
+
+
+
+/* ================= SEARCH ================= */
+
+
+.cert-search{
+
+    width:280px;
+
+    height:42px;
+
+    border-radius:22px;
+
+    border:1px solid #d7dae1;
+
+    padding-left:20px;
+
+    font-size:15px;
+
+    background:#ffffff;
+
+    color:#1e293b;
+
+}
+
+
+
+.cert-search::placeholder{
+
+    color:#94a3b8;
+
+}
+
+
+
+
+
+/* ================= CERTIFICATION TABLE ================= */
+
+
+.cert-card{
+
+    margin-top:30px;
+
+    background:#ffffff;
+
+    border:1px solid #e2e8f0;
+
+    border-radius:15px;
+
+    overflow:hidden;
+
+}
+
+
+
+.cert-card table{
+
+    width:100%;
+
+    border-collapse:collapse;
+
+    background:#ffffff;
+
+}
+
+
+
+.cert-card th{
+
+    padding:18px;
+
+    text-align:left;
+
+    color:#94a3b8;
+
+    font-size:18px;
+
+    background:#ffffff;
+
+}
+
+
+
+.cert-card td{
+
+    padding:18px;
+
+    font-size:17px;
+
+    border-top:1px solid #e5e7eb;
+
+    font-weight:600;
+
+    color:#1e293b;
+
+    background:#ffffff;
+
+}
+
+
+
+.cert-card tr:hover td{
+
+    background:#f8fafc;
+
+}
+
+
+
+
+
+/* ================= STATUS ================= */
+
+
+/* ================= STATUS ================= */
+
+
+.status{
+
+    display:inline-block;
+
+    padding:7px 16px;
+
+    border-radius:10px;
+
+    font-weight:700;
+
+    font-size:15px;
+
+}
+
+
+
+/* Valid - Green */
+
+.status-valid{
+
+    background:#dcfce7;
+
+    color:#15803d;
+
+}
+
+
+
+/* Expiring soon - Yellow */
+
+.status-expire{
+
+    background:#fde68a;
+
+    color:#854d0e;
+
+}
+
+
+
+
+
+/* ================= TRAINING ================= */
+
+
+.training-card{
+
+    margin-top:50px;
+
+    background:#ffffff;
+
+    border:1px solid #d7dae1;
+
+    border-radius:15px;
+
+    padding:35px;
+
+}
+
+
+
+.training-card h2{
+
+    color:#4776d9;
+
+    font-size:28px;
+
+    font-weight:800;
+
+    margin-bottom:25px;
+
+}
+
+
+
+.training-row{
+
+    display:flex;
+
+    justify-content:space-between;
+
+    align-items:center;
+
+    padding:14px 0;
+
+    font-size:18px;
+
+    font-weight:600;
+
+    color:#334155;
+
+}
+
+
+
+
+
+/* ================= TRAINING STATUS ================= */
+
+
+.training-status{
+
+    padding:6px 16px;
+
+    border-radius:10px;
+
+    font-weight:700;
+
+}
+
+
+
+.completed{
+
+    background:#dcfce7;
+
+    color:#15803d;
+
+}
+
+
+
+.scheduled{
+
+    background:#fde68a;
+
+    color:#854d0e;
+
+}
+
+
+
+
+
+/* ================= FOOTER ================= */
+
+
+footer{
+
+    background:#ffffff !important;
+
+    color:#94a3b8;
+
+    text-align:center;
+
+    padding:30px;
+
+}

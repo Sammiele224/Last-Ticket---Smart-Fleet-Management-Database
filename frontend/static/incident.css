@@ -1,0 +1,459 @@
+/* ================= PAGE ================= */
+
+body {
+
+    background:#ffffff;
+
+}
+
+
+
+.incident-page {
+
+    max-width:1100px;
+
+    margin:auto;
+
+    padding:55px 40px;
+
+}
+
+
+
+/* ================= TITLE ================= */
+
+
+.incident-page h1 {
+
+    color:#2b2e80;
+
+    font-size:38px;
+
+    font-weight:800;
+
+    margin-bottom:10px;
+
+}
+
+
+
+#subtitle {
+
+    color:#64748b;
+
+    font-size:18px;
+
+    margin-bottom:25px;
+
+}
+
+
+
+
+
+/* ================= SEARCH ================= */
+
+
+.incident-toolbar {
+
+    display:flex;
+
+    justify-content:flex-end;
+
+    margin-bottom:20px;
+
+}
+
+
+
+.incident-search {
+
+
+    width:280px;
+
+    height:42px;
+
+
+    border:1px solid #d7dae1;
+
+    border-radius:22px;
+
+
+    padding:0 20px;
+
+
+    font-size:15px;
+
+    color:#64748b;
+
+
+}
+
+
+
+
+
+/* ================= TABLE ================= */
+
+
+.incident-card {
+
+
+    background:white;
+
+
+    border:1px solid #e2e8f0;
+
+
+    border-radius:15px;
+
+
+    overflow:hidden;
+
+
+}
+
+
+
+.incident-card table {
+
+
+    width:100%;
+
+
+    border-collapse:collapse;
+
+
+}
+
+
+
+.incident-card th {
+
+
+    text-align:left;
+
+
+    padding:18px 22px;
+
+
+    color:#94a3b8;
+
+
+    font-size:18px;
+
+
+    font-weight:600;
+
+
+}
+
+
+
+.incident-card td {
+
+
+    padding:18px 22px;
+
+
+    border-top:1px solid #e5e7eb;
+
+
+    color:#1e293b;
+
+
+    font-size:17px;
+
+
+}
+
+
+
+
+
+/* ================= STATUS ================= */
+
+
+.status-badge {
+
+
+    display:inline-block;
+
+
+    padding:7px 16px;
+
+
+    border-radius:10px;
+
+
+    font-size:16px;
+
+
+    font-weight:600;
+
+
+}
+
+
+
+.status-completed {
+
+
+    background:#dcfce7;
+
+
+    color:#16a34a;
+
+
+}
+
+
+
+.status-pending {
+
+
+    background:#fef3c7;
+
+
+    color:#d97706;
+
+
+}
+
+
+
+
+
+/* ================= PAGINATION ================= */
+
+
+.pagination {
+
+
+    text-align:center;
+
+
+    margin:25px 0;
+
+
+    color:#475569;
+
+
+    font-size:16px;
+
+
+}
+
+
+
+
+
+/* ================= REVIEW OUTCOME ================= */
+
+
+.review-panel {
+
+
+    margin-top:55px;
+
+
+}
+
+
+
+.review-panel h2 {
+
+
+    color:#000000;
+
+
+    font-size:26px;
+
+
+    font-weight:700;
+
+
+    margin-bottom:8px;
+
+
+}
+
+
+
+.review-panel p {
+
+
+    color:#64748b;
+
+
+    font-size:18px;
+
+
+    margin-bottom:25px;
+
+
+}
+
+
+
+.review-panel label {
+
+
+    display:block;
+
+
+    color:#475569;
+
+
+    font-size:18px;
+
+
+    margin-bottom:8px;
+
+
+}
+
+
+
+
+.review-panel textarea {
+
+
+    width:100%;
+
+
+    height:110px;
+
+
+    border:1px solid #d7dae1;
+
+
+    border-radius:10px;
+
+
+    padding:15px;
+
+
+    font-size:16px;
+
+
+    resize:vertical;
+
+
+}
+
+
+
+
+
+.review-panel select {
+
+
+    width:100%;
+
+
+    height:48px;
+
+
+    border:1px solid #d7dae1;
+
+
+    border-radius:10px;
+
+
+    padding:0 15px;
+
+
+    font-size:16px;
+
+
+}
+
+
+
+
+
+/* ================= BUTTON ================= */
+
+
+.review-buttons {
+
+
+    display:flex;
+
+
+    gap:25px;
+
+
+    margin-top:35px;
+
+
+}
+
+
+
+.primary-btn {
+
+
+    background:#2b2e80;
+
+
+    color:white;
+
+
+    border:none;
+
+
+    padding:14px 28px;
+
+
+    border-radius:10px;
+
+
+    font-size:16px;
+
+
+    cursor:pointer;
+
+
+}
+
+
+
+.primary-btn:hover {
+
+
+    background:#23256b;
+
+
+}
+
+
+
+
+
+.secondary-btn {
+
+
+    background:white;
+
+
+    color:#2b2e80;
+
+
+    border:1px solid #d7dae1;
+
+
+    padding:14px 35px;
+
+
+    border-radius:10px;
+
+
+    font-size:16px;
+
+
+    cursor:pointer;
+
+
+}

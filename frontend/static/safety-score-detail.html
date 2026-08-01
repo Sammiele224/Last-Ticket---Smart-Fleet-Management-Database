@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Safety Score Detail</title>
+
+
+<link rel="stylesheet" href="colors.css">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="components/site-header.css">
+<link rel="stylesheet" href="safety-score.css">
+
+
+</head>
+
+
+<body>
+
+
+<div id="site-header"></div>
+
+
+
+<main class="detail-page">
+
+
+
+<h1>
+Safety Scores
+</h1>
+
+
+<p id="driver-info">
+Loading...
+</p>
+
+
+
+
+
+<div class="score-summary">
+
+
+<div class="summary-card">
+
+<h2>
+This month
+</h2>
+
+<div id="current-score">
+-
+</div>
+
+</div>
+
+
+
+
+
+<div class="summary-card">
+
+<h2>
+Depot average
+</h2>
+
+<div id="depot-average">
+-
+</div>
+
+
+</div>
+
+
+</div>
+
+
+
+
+
+
+
+<div class="trend-card">
+
+
+<div id="trend-bars">
+
+
+</div>
+
+
+</div>
+
+
+
+
+
+
+
+<div class="penalty-card">
+
+
+<h2>
+Penalty breakdown
+</h2>
+
+
+
+<div id="penalties">
+
+
+</div>
+
+
+
+</div>
+
+
+
+
+</main>
+
+
+
+
+<script src="api.js"></script>
+
+<script src="components/site-header.js"></script>
+
+<script src="ui.js"></script>
+
+<script src="safety-score-detail.js"></script>
+
+
+</body>
+
+</html>

@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Incident Reviews</title>
+
+
+    <link rel="stylesheet" href="colors.css">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="components/site-header.css">
+    <link rel="stylesheet" href="incident.css">
+
+
+</head>
+
+
+<body>
+
+
+<div id="site-header"></div>
+
+
+<main class="incident-page">
+
+
+<h1>
+Incident Reviews
+</h1>
+
+
+<p id="subtitle">
+4 pending review
+</p>
+
+
+
+<div class="incident-toolbar">
+
+<input 
+id="search"
+class="incident-search"
+placeholder="Driver's name">
+
+</div>
+
+
+
+<section class="incident-card">
+
+<table>
+
+<thead>
+
+<tr>
+
+<th>Driver</th>
+
+<th>Event</th>
+
+<th>Opened</th>
+
+<th>Status</th>
+
+</tr>
+
+</thead>
+
+
+<tbody id="rows">
+
+
+</tbody>
+
+
+</table>
+
+</section>
+
+
+
+
+<section class="review-panel">
+
+
+<h2>
+Record outcome
+</h2>
+
+
+<p>
+Closing this unblocks the driver
+</p>
+
+
+
+<label>
+Comments
+</label>
+
+
+<textarea
+placeholder="Describe what happened and the context">
+</textarea>
+
+
+
+<label>
+Recommendation
+</label>
+
+
+<select>
+
+<option>
+Retraining required
+</option>
+
+<option>
+Warning
+</option>
+
+<option>
+No action
+</option>
+
+
+</select>
+
+
+
+<div class="review-buttons">
+
+<button class="primary-btn">
+Close review
+</button>
+
+
+<button class="secondary-btn">
+Save draft
+</button>
+
+
+</div>
+
+
+</section>
+
+
+</main>
+
+
+
+
+
+<footer>
+
+    LogisticsCompanyDB - FastAPI + MySQL
+
+</footer>
+
+
+
+
+
+
+<script src="api.js"></script>
+
+<script src="components/site-header.js"></script>
+
+<script src="ui.js"></script>
+
+<script src="incident-reviews.js"></script>
+
+
+
+</body>
+
+</html>

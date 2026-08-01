@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Safety Scores</title>
+
+
+<link rel="stylesheet" href="colors.css">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="components/site-header.css">
+<link rel="stylesheet" href="safety-score.css">
+
+
+</head>
+
+
+
+<body>
+
+
+<div id="site-header"></div>
+
+
+
+<main class="score-page">
+
+
+<h1>
+Safety Scores
+</h1>
+
+
+<p id="subtitle">
+Global safety · 38 drivers · 3 below 50 · 1 below 75
+</p>
+
+
+
+<div class="score-toolbar">
+
+
+<div class="score-filters">
+
+
+<button class="score-filter active">
+All depots
+</button>
+
+
+<button class="score-filter danger">
+Score ≤ 50
+</button>
+
+
+<button class="score-filter">
+Score ≤ 75
+</button>
+
+
+<button class="score-filter">
+This month
+</button>
+
+
+</div>
+
+
+
+<input 
+id="search"
+class="score-search"
+placeholder="Driver's name"
+/>
+
+
+
+</div>
+
+
+
+
+
+<section class="score-card">
+
+
+<table>
+
+
+<thead>
+
+<tr>
+
+<th>
+Driver
+</th>
+
+
+<th>
+Depot
+</th>
+
+
+<th>
+Trend, last 4 months
+</th>
+
+
+<th>
+Score ↕
+</th>
+
+
+</tr>
+
+
+</thead>
+
+
+
+<tbody id="rows">
+
+
+</tbody>
+
+
+
+</table>
+
+
+
+</section>
+
+
+</main>
+
+
+
+
+<footer>
+
+LogisticsCompanyDB - FastAPI + MySQL
+
+</footer>
+
+
+
+
+
+
+<script src="api.js"></script>
+
+<script src="components/site-header.js"></script>
+
+<script src="ui.js"></script>
+
+<script src="safety-scores.js"></script>
+
+
+</body>
+
+</html>
