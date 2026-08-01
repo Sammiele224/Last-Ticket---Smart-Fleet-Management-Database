@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>My Profile — Last Ticket Logistics</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg" />
+  <link rel="stylesheet" href="colors.css" />
+  <link rel="stylesheet" href="maintenance.css" />
+</head>
+<body class="mnt-body">
+  <div id="site-header"></div>
+
+  <main class="mnt-main">
+    <div class="mnt-page-header">
+      <div>
+        <h1>My Profile</h1>
+        <p class="mnt-subtitle" id="subtitle">Loading…</p>
+      </div>
+    </div>
+
+    <section class="mnt-card" id="identity-card">
+      <div class="mnt-state">Loading…</div>
+    </section>
+
+    <section class="mnt-card" id="contact-card" hidden>
+      <div class="mnt-section-head"><h2>Contact</h2></div>
+      <div class="mnt-stats" id="contact-fields"></div>
+    </section>
+
+    <section class="mnt-card" id="certs-card" hidden>
+      <div class="mnt-section-head"><h2>Certifications</h2></div>
+      <div id="certs-list"></div>
+    </section>
+  </main>
+
+  <footer><p style="text-align:center;color:var(--auth-muted);font-size:0.8rem;padding:1.5rem;">LogisticsCompanyDB · FastAPI + MySQL</p></footer>
+
+  <script src="api.js"></script>
+  <script src="components/site-header.js"></script>
+  <script src="ui.js"></script>
+  <script src="maintenance-data.js"></script>
+  <script src="profile.js"></script>
+</body>
+</html>
