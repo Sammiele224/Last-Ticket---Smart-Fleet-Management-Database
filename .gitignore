@@ -1,6 +1,7 @@
 # Environment (contains local secrets/ports)
 .env
 .env.*
+!.env.example
 
 # Python
 __pycache__/
