@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 200" width="560" height="200">
+
+  <!-- ICON: simple ticket stub with a single route line to a dot (destination) -->
+  <g transform="translate(20,40)">
+    <!-- Ticket outline, single notch -->
+    <path d="
+      M0,0
+      H100
+      C100,12 112,12 112,24
+      C112,36 100,36 100,48
+      H0
+      Z"
+      fill="none" stroke="#FFFFFF" stroke-width="4"/>
+
+    <!-- Route line + destination dot -->
+    <path d="M18,24 H70" stroke="#F2841D" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 10"/>
+    <circle cx="82" cy="24" r="7" fill="#F2841D"/>
+  </g>
+
+  <!-- WORDMARK -->
+  <g transform="translate(160,88)">
+    <text x="0" y="0" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="42" fill="#FFFFFF">LAST TICKET</text>
+    <text x="2" y="26" font-family="Arial, Helvetica, sans-serif" font-weight="500" font-size="15" letter-spacing="4" fill="#F2841D">LOGISTICS</text>
+  </g>
+</svg>

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Job Details — Last Ticket Logistics</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg" />
+  <link rel="stylesheet" href="colors.css" />
+  <link rel="stylesheet" href="maintenance.css" />
+</head>
+<body class="mnt-body">
+  <div id="site-header"></div>
+
+  <main class="mnt-main">
+    <div class="mnt-card" id="detail-header">
+      <div class="mnt-state">Loading…</div>
+    </div>
+
+    <div class="mnt-stats" id="stats" hidden>
+      <div class="mnt-stat">
+        <div class="mnt-stat-label">Downtime so far</div>
+        <div class="mnt-stat-value" id="stat-downtime">–</div>
+      </div>
+      <div class="mnt-stat">
+        <div class="mnt-stat-label">Cost so far</div>
+        <div class="mnt-stat-value" id="stat-cost">–</div>
+      </div>
+      <div class="mnt-stat">
+        <div class="mnt-stat-label">Linked alert</div>
+        <div class="mnt-stat-value" id="stat-alert">–</div>
+      </div>
+    </div>
+
+    <div class="mnt-banner" id="cert-banner" hidden></div>
+
+    <section class="mnt-card" id="activities-card" hidden>
+      <div class="mnt-section-head">
+        <h2>Activities</h2>
+        <button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm" id="add-activity-btn" hidden>+ Add activity</button>
+      </div>
+      <div id="activities-list"></div>
+    </section>
+  </main>
+
+  <footer><p style="text-align:center;color:var(--auth-muted);font-size:0.8rem;padding:1.5rem;">LogisticsCompanyDB · FastAPI + MySQL</p></footer>
+
+  <!-- Add activity -->
+  <div class="mnt-modal-backdrop" id="activity-modal" hidden>
+    <div class="mnt-modal">
+      <h3>Add activity</h3>
+      <form id="activity-form">
+        <div class="mnt-field">
+          <label for="activity-type">Activity type</label>
+          <select id="activity-type" required></select>
+        </div>
+        <div class="mnt-field">
+          <label for="activity-result">Diagnostic result</label>
+          <textarea id="activity-result" placeholder="What did the mechanic find?"></textarea>
+        </div>
+        <div class="mnt-field-row">
+          <div class="mnt-field mnt-field-check">
+            <input type="checkbox" id="activity-repeat" />
+            <label for="activity-repeat">Repeat fault</label>
+          </div>
+          <div class="mnt-field mnt-field-check">
+            <input type="checkbox" id="activity-warranty" />
+            <label for="activity-warranty">Warranty claim</label>
+          </div>
+        </div>
+        <div class="mnt-field">
+          <label>Assigned mechanics</label>
+          <div id="mechanic-rows"></div>
+          <button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm" id="add-mechanic-row" style="align-self:flex-start;margin-top:0.4rem;">+ Assign another mechanic</button>
+        </div>
+        <div class="mnt-modal-error" id="activity-error"></div>
+        <div class="mnt-modal-actions">
+          <button type="button" class="mnt-btn mnt-btn-outline" id="activity-cancel">Cancel</button>
+          <button type="submit" class="mnt-btn mnt-btn-dark">Save activity</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Close job -->
+  <div class="mnt-modal-backdrop" id="close-job-modal" hidden>
+    <div class="mnt-modal">
+      <h3>Close job</h3>
+      <p class="mnt-modal-subtitle">Confirm the final downtime and cost before closing.</p>
+      <form id="close-job-form">
+        <div class="mnt-field-row">
+          <div class="mnt-field">
+            <label for="close-downtime">Downtime (hrs)</label>
+            <input id="close-downtime" type="number" min="0" step="0.5" />
+          </div>
+          <div class="mnt-field">
+            <label for="close-cost">Total cost (₫)</label>
+            <input id="close-cost" type="number" min="0" step="1000" />
+          </div>
+        </div>
+        <div class="mnt-modal-error" id="close-job-error"></div>
+        <div class="mnt-modal-actions">
+          <button type="button" class="mnt-btn mnt-btn-outline" id="close-job-cancel">Cancel</button>
+          <button type="submit" class="mnt-btn mnt-btn-danger">Close job</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="api.js"></script>
+  <script src="components/site-header.js"></script>
+  <script src="ui.js"></script>
+  <script src="maintenance-data.js"></script>
+  <script src="job-detail.js"></script>
+</body>
+</html>
