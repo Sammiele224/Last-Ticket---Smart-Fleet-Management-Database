@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Safety Score Detail — Last Ticket Logistics</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg" />
+  <link rel="stylesheet" href="colors.css" />
+  <link rel="stylesheet" href="maintenance.css" />
+</head>
+<body class="mnt-body">
+  <div id="site-header"></div>
+
+  <main class="mnt-main">
+    <div class="mnt-page-header">
+      <div>
+        <h1>Safety Scores</h1>
+        <p class="mnt-subtitle" id="driver-info">Loading…</p>
+      </div>
+    </div>
+
+    <div class="mnt-stats">
+      <div class="mnt-stat">
+        <div class="mnt-stat-label">This month</div>
+        <div class="mnt-stat-value" id="current-score">–</div>
+      </div>
+      <div class="mnt-stat">
+        <div class="mnt-stat-label">Depot average</div>
+        <div class="mnt-stat-value" id="depot-average">–</div>
+      </div>
+    </div>
+
+    <section class="mnt-card">
+      <div class="mnt-section-head"><h2>Trend, last 4 months</h2></div>
+      <div id="trend-bars"></div>
+    </section>
+
+    <section class="mnt-card">
+      <div class="mnt-section-head"><h2>Penalty breakdown</h2></div>
+      <div id="penalties"></div>
+    </section>
+  </main>
+
+  <footer><p style="text-align:center;color:var(--auth-muted);font-size:0.8rem;padding:1.5rem;">LogisticsCompanyDB · FastAPI + MySQL</p></footer>
+
+  <script src="api.js"></script>
+  <script src="components/site-header.js"></script>
+  <script src="ui.js"></script>
+  <script src="maintenance-data.js"></script>
+  <script src="safety-score-detail.js"></script>
+</body>
+</html>

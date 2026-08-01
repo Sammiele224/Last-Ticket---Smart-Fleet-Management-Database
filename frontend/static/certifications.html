@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Certificates & Training — Last Ticket Logistics</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg" />
+  <link rel="stylesheet" href="colors.css" />
+  <link rel="stylesheet" href="maintenance.css" />
+</head>
+<body class="mnt-body">
+  <div id="site-header"></div>
+
+  <main class="mnt-main">
+    <div class="mnt-page-header">
+      <div>
+        <h1>Certificates &amp; Training</h1>
+        <p class="mnt-subtitle" id="subtitle">Certification status overview</p>
+      </div>
+      <button type="button" class="mnt-btn mnt-btn-primary" id="new-cert-btn" hidden>+ Add certification</button>
+    </div>
+
+    <div class="mnt-toolbar">
+      <div class="mnt-toolbar-spacer"></div>
+      <div class="mnt-search">
+        🔍 <input id="search" type="text" placeholder="Driver" />
+      </div>
+    </div>
+
+    <section class="mnt-card">
+      <div class="mnt-table-wrap">
+        <table class="mnt-table">
+          <thead>
+            <tr><th>Driver</th><th>Certification</th><th>Issued</th><th>Expires</th><th>Status</th></tr>
+          </thead>
+          <tbody id="certRows"><tr><td colspan="5" class="mnt-state">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="mnt-card">
+      <div class="mnt-section-head"><h2>Training Sessions</h2></div>
+      <div id="trainingRows"></div>
+    </section>
+  </main>
+
+  <footer><p style="text-align:center;color:var(--auth-muted);font-size:0.8rem;padding:1.5rem;">LogisticsCompanyDB · FastAPI + MySQL</p></footer>
+
+  <!-- Add certification -->
+  <div class="mnt-modal-backdrop" id="new-cert-modal" hidden>
+    <div class="mnt-modal">
+      <h3>Add certification</h3>
+      <form id="new-cert-form">
+        <div class="mnt-field">
+          <label for="cert-driver">Driver</label>
+          <select id="cert-driver" required></select>
+        </div>
+        <div class="mnt-field">
+          <label for="cert-certification">Certification</label>
+          <select id="cert-certification" required></select>
+        </div>
+        <div class="mnt-field-row">
+          <div class="mnt-field">
+            <label for="cert-issue-date">Issue date</label>
+            <input id="cert-issue-date" type="date" required />
+          </div>
+          <div class="mnt-field">
+            <label for="cert-expiry-date">Expiry date</label>
+            <input id="cert-expiry-date" type="date" />
+          </div>
+        </div>
+        <div class="mnt-modal-error" id="new-cert-error" hidden></div>
+        <div class="mnt-modal-actions">
+          <button type="button" class="mnt-btn mnt-btn-outline" id="new-cert-cancel">Cancel</button>
+          <button type="submit" class="mnt-btn mnt-btn-dark">Save certification</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="api.js"></script>
+  <script src="components/site-header.js"></script>
+  <script src="ui.js"></script>
+  <script src="maintenance-data.js"></script>
+  <script src="certifications.js"></script>
+</body>
+</html>
