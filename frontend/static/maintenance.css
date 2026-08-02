@@ -11,6 +11,16 @@
    theme, unlike the dark theme in the existing styles.css pages. See the
    comment in colors.css for why that's not reconciled here. */
 
+/* Recurring trap in this file: any element whose own class sets `display`
+   (flex/grid/inline-flex — .mnt-btn, .mnt-stats, .mnt-toolbar, .mnt-search,
+   .mnt-pills, ...) beats the browser's default `[hidden] { display: none }`
+   rule at equal specificity, because author styles win ties. Toggling the
+   `hidden` attribute from JS then silently does nothing. Fixed once, for
+   every element, instead of chasing it class-by-class (it already bit
+   .mnt-btn/.mnt-stats once, then .mnt-toolbar/.mnt-search on users.html —
+   not worth re-discovering a third time). */
+[hidden] { display: none !important; }
+
 body.mnt-body {
   margin: 0;
   min-height: 100vh;
