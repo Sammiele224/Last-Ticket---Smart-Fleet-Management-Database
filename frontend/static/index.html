@@ -3,37 +3,36 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Smart Fleet Management — Dashboard</title>
-  <link rel="stylesheet" href="styles.css" />
+  <title>Dashboard — Last Ticket Logistics</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg" />
+  <link rel="stylesheet" href="colors.css" />
+  <link rel="stylesheet" href="maintenance.css" />
 </head>
-<body>
-  <!-- Shared branded top bar (role-aware) is injected by SiteHeader.mount() -->
+<body class="mnt-body">
   <div id="site-header"></div>
 
-  <main>
-    <section class="tiles" id="tiles"><!-- stat tiles injected here --></section>
+  <main class="mnt-main">
+    <div class="mnt-page-header">
+      <div>
+        <h1>Dashboard</h1>
+        <p class="mnt-subtitle" id="subtitle">Loading…</p>
+      </div>
+    </div>
 
-    <section class="panel">
-      <h2>Vehicles</h2>
-      <div class="table-wrap"><table id="vehicles"></table></div>
-    </section>
+    <div class="mnt-stats" id="tiles" hidden></div>
 
-    <section class="panel">
-      <h2>Drivers</h2>
-      <div class="table-wrap"><table id="drivers"></table></div>
-    </section>
-
-    <section class="panel">
-      <h2>Depots</h2>
-      <div class="table-wrap"><table id="depots"></table></div>
+    <section class="mnt-card" id="activity-card" hidden>
+      <div class="mnt-section-head"><h2>Recent activity</h2></div>
+      <div id="activity-list"></div>
     </section>
   </main>
 
-  <footer><p>LogisticsCompanyDB · FastAPI + MySQL · demo dashboard</p></footer>
+  <footer><p style="text-align:center;color:var(--auth-muted);font-size:0.8rem;padding:1.5rem;">LogisticsCompanyDB · FastAPI + MySQL</p></footer>
 
   <script src="api.js"></script>
   <script src="components/site-header.js"></script>
   <script src="ui.js"></script>
+  <script src="maintenance-data.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
