@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any
 
 import bcrypt
@@ -5,6 +6,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
+from . import rules
 from .auth import get_current_user
 from .database import DB_NAME, engine
 
@@ -96,6 +98,7 @@ POLICY: dict[str, dict] = {
         "read": {ADMIN, AUDITOR, SAFETY, DEPOT_MGR, DRIVER},
         "write": {ADMIN, SAFETY, DEPOT_MGR},
         "scope": {DEPOT_MGR: "DepotId", DRIVER: "DriverId"},
+        "after_create": rules.after_create_safety_event,
     },
     "IncidentReview": {"read": {ADMIN, AUDITOR, SAFETY}, "write": {ADMIN, SAFETY}, "scope": {}},
     "TrainingSession": {
@@ -111,6 +114,7 @@ POLICY: dict[str, dict] = {
     "VehicleAssignment": {
         "read": {ADMIN, AUDITOR, DRIVER}, "write": {ADMIN},
         "scope": {DRIVER: "DriverId"},
+        "validate": rules.validate_vehicle_assignment,
     },
     "PredictiveAlert": {"read": {ADMIN, AUDITOR, WORKSHOP_MGR, DEPOT_MGR}, "write": {ADMIN, WORKSHOP_MGR}, "scope": {}},
 
@@ -122,6 +126,7 @@ POLICY: dict[str, dict] = {
     "ActivityAssignment": {
         "read": {ADMIN, AUDITOR, WORKSHOP_MGR, MECHANIC}, "write": {ADMIN, WORKSHOP_MGR},
         "scope": {MECHANIC: "MechanicId"},
+        "validate": rules.validate_activity_assignment,
     },
 }
 
@@ -183,7 +188,12 @@ def init_schema() -> None:
         t["colset"].add(col)
         if r["COLUMN_KEY"] == "PRI":
             t["pk"] = col
-        if "auto_increment" in (r["EXTRA"] or "").lower():
+        # "auto" means "the database fills this in, never accept it from a
+        # client". Generated columns (IncidentReview.IsCurrent) belong here too:
+        # MySQL rejects any INSERT/UPDATE that names one, so without this a
+        # write carrying the column back would fail with a raw driver error.
+        extra = (r["EXTRA"] or "").lower()
+        if "auto_increment" in extra or "generated" in extra:
             t["auto"].add(col)
     SCHEMA.clear()
     SCHEMA.update(tables)
@@ -266,6 +276,35 @@ def list_resources(current=Depends(get_current_user)):
     return out
 
 
+@router.post("/safety-scores/recalculate")
+def recalculate_safety_scores(
+    payload: dict = Body(default={}),
+    current=Depends(get_current_user),
+):
+    """Rebuild monthly safety scores from the recorded safety events.
+
+    Body: {"year": 2026, "month": 7, "driver_id": 12}. `driver_id` is optional;
+    omit it to rebuild the whole fleet. Defaults to the current month.
+
+    Scores are a derived quantity — there is no other writer — so this is
+    deliberately explicit rather than a hook on SafetyEvent: one event should
+    not silently rewrite a month that has already been reported on.
+    """
+    if not _can(current["RoleName"], {ADMIN, SAFETY}):
+        _forbid()
+    today = datetime.now()
+    try:
+        year = int(payload.get("year") or today.year)
+        month = int(payload.get("month") or today.month)
+        driver_id = payload.get("driver_id")
+        driver_id = int(driver_id) if driver_id is not None else None
+    except (TypeError, ValueError):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "year, month and driver_id must be numbers")
+
+    with engine.begin() as conn:
+        return rules.recalculate_month(conn, year, month, driver_id)
+
+
 def _list(table: str, limit: int, offset: int, current: dict):
     policy = POLICY[table]
     if not _can(current["RoleName"], policy["read"]):
@@ -322,9 +361,17 @@ def _create(table: str, payload: dict, current: dict):
     binds = ", ".join(f":{c}" for c in data)
     try:
         with engine.begin() as conn:
+            if "validate" in policy:
+                policy["validate"](conn, data, None)
             conn.execute(text(f"INSERT INTO `{table}` ({cols}) VALUES ({binds})"), data)
             new_id = conn.execute(text("SELECT LAST_INSERT_ID()")).scalar()
             row = _fetch_row(conn, table, policy, new_id)
+            # Side effects run in the SAME transaction: if escalating a critical
+            # safety event fails, the event itself rolls back rather than
+            # leaving the driver un-suspended and nobody the wiser.
+            if "after_create" in policy:
+                policy["after_create"](conn, data, row)
+                row = _fetch_row(conn, table, policy, new_id)
     except IntegrityError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, f"Constraint violation: {e.orig}")
     except SQLAlchemyError as e:
@@ -359,6 +406,8 @@ def _update(table: str, item_id: str, payload: dict, current: dict):
                 current_scope = _fetch_scope_value(conn, table, item_id, scope[0])
                 if current_scope != scope[1]:
                     raise HTTPException(status.HTTP_403_FORBIDDEN, "Outside your scope")
+            if "validate" in policy:
+                policy["validate"](conn, data, existing)
             sets = ", ".join(f"`{c}` = :{c}" for c in data)
             conn.execute(
                 text(f"UPDATE `{table}` SET {sets} WHERE `{pk}` = :__id"),

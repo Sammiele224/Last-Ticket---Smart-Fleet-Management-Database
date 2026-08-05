@@ -19,7 +19,67 @@
       </div>
     </div>
 
+    <!-- Creating an assignment is the reason people open this page, so the form
+         comes before the history it produces. -->
+    <section class="mnt-card" id="new-assignment-card" hidden>
+      <div class="mnt-section-head">
+        <h2>New assignment</h2>
+        <p class="mnt-subtitle">Pick a vehicle and driver, set how long they need it.</p>
+      </div>
+      <form id="new-assignment-form">
+        <!-- Same .mnt-field-row / .mnt-field structure every other form on the
+             site uses. The pickers are <input list=…> comboboxes, so the search
+             happens inside the field itself rather than in a box beside it. -->
+        <div class="mnt-field-row">
+          <div class="mnt-field">
+            <label for="assignment-vehicle">Vehicle</label>
+            <input id="assignment-vehicle" list="vehicle-options" autocomplete="off" required
+                   placeholder="Type a plate, make or model" />
+            <datalist id="vehicle-options"></datalist>
+            <p class="mnt-field-hint" id="assignment-vehicle-note"></p>
+          </div>
+          <div class="mnt-field">
+            <label for="assignment-driver">Driver</label>
+            <input id="assignment-driver" list="driver-options" autocomplete="off" required
+                   placeholder="Type a name or driver code" />
+            <datalist id="driver-options"></datalist>
+            <p class="mnt-field-hint" id="assignment-driver-note"></p>
+          </div>
+        </div>
+
+        <div class="mnt-field-row">
+          <div class="mnt-field">
+            <label for="assignment-start">Start</label>
+            <input id="assignment-start" type="datetime-local" required />
+          </div>
+          <div class="mnt-field">
+            <label for="assignment-end">End</label>
+            <input id="assignment-end" type="datetime-local" required />
+            <div class="asg-durations" role="group" aria-label="Set the end from the start time">
+              <button type="button" class="mnt-pill" data-hours="4">4 h</button>
+              <button type="button" class="mnt-pill" data-hours="8">8 h</button>
+              <button type="button" class="mnt-pill" data-hours="12">12 h</button>
+              <button type="button" class="mnt-pill" data-hours="24">1 day</button>
+              <button type="button" class="mnt-pill" data-hours="168">1 week</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="asg-summary" id="assignment-summary"></div>
+        <div class="mnt-banner" id="assignment-blocked-banner" hidden></div>
+        <div class="mnt-modal-error" id="new-assignment-error" hidden></div>
+        <div class="mnt-modal-actions">
+          <button type="submit" class="mnt-btn mnt-btn-dark" id="create-assignment-btn">Create assignment</button>
+        </div>
+      </form>
+    </section>
+
     <div class="mnt-toolbar">
+      <div class="mnt-pills" id="tabs">
+        <button type="button" class="mnt-pill active" data-tab="all">All</button>
+        <button type="button" class="mnt-pill" data-tab="active">Active</button>
+        <button type="button" class="mnt-pill" data-tab="completed">Completed</button>
+      </div>
       <div class="mnt-toolbar-spacer"></div>
       <div class="mnt-search">
         🔍 <input id="search" type="text" placeholder="Driver or vehicle" />
@@ -35,37 +95,6 @@
           <tbody id="rows"><tr><td colspan="5" class="mnt-state">Loading…</td></tr></tbody>
         </table>
       </div>
-    </section>
-
-    <section class="mnt-card" id="new-assignment-card" hidden>
-      <div class="mnt-section-head"><h2>New assignment</h2></div>
-      <form id="new-assignment-form">
-        <div class="mnt-field-row">
-          <div class="mnt-field">
-            <label for="assignment-vehicle">Vehicle</label>
-            <select id="assignment-vehicle" required></select>
-          </div>
-          <div class="mnt-field">
-            <label for="assignment-driver">Driver</label>
-            <select id="assignment-driver" required></select>
-          </div>
-        </div>
-        <div class="mnt-field-row">
-          <div class="mnt-field">
-            <label for="assignment-start">Start</label>
-            <input id="assignment-start" type="datetime-local" required />
-          </div>
-          <div class="mnt-field">
-            <label for="assignment-end">End (optional)</label>
-            <input id="assignment-end" type="datetime-local" />
-          </div>
-        </div>
-        <div class="mnt-banner" id="assignment-blocked-banner" hidden></div>
-        <div class="mnt-modal-error" id="new-assignment-error" hidden></div>
-        <div class="mnt-modal-actions">
-          <button type="submit" class="mnt-btn mnt-btn-dark" id="create-assignment-btn">Create assignment</button>
-        </div>
-      </form>
     </section>
   </main>
 

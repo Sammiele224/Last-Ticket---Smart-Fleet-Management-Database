@@ -12,6 +12,7 @@ let lookups = null;
 let canWriteReviews = false;
 let selectedReviewId = null;
 let searchTerm = "";
+let activeTab = "all"; // all | pending | completed
 
 async function load() {
   if (!API.requireAuth()) return;
@@ -37,6 +38,14 @@ async function load() {
     searchTerm = e.target.value;
     render();
   });
+  document.querySelectorAll("#tabs .mnt-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#tabs .mnt-pill").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeTab = btn.dataset.tab;
+      render();
+    });
+  });
   wireReviewForm();
   render();
 }
@@ -56,14 +65,18 @@ function eventTypeName(review) {
 }
 
 function visibleReviews() {
+  let rows = reviews;
+  if (activeTab === "pending") rows = rows.filter((r) => r.ReviewStatus === "Pending");
+  if (activeTab === "completed") rows = rows.filter((r) => r.ReviewStatus !== "Pending");
   const term = searchTerm.trim().toLowerCase();
-  if (!term) return reviews;
-  return reviews.filter((r) => (driverOf(r)?.FullName || "").toLowerCase().includes(term));
+  if (!term) return rows;
+  return rows.filter((r) => (driverOf(r)?.FullName || "").toLowerCase().includes(term));
 }
 
 function render() {
   const pending = reviews.filter((r) => r.ReviewStatus === "Pending").length;
-  document.getElementById("subtitle").textContent = `${pending} pending review${pending === 1 ? "" : "s"}`;
+  document.getElementById("subtitle").textContent =
+    `${reviews.length} reviews · ${pending} pending · ${reviews.length - pending} completed`;
 
   const rows = visibleReviews();
   const body = document.getElementById("rows");

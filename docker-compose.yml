@@ -4,6 +4,12 @@ services:
     container_name: fleet_db
     restart: unless-stopped
     environment:
+      # Both containers run on the dispatcher's wall clock. The browser sends
+      # naive local datetimes, so if the server ran on UTC the "an assignment
+      # cannot start in the past" check would silently loosen by the UTC offset
+      # (7 hours here) and CURDATE() in the certification checks could be a day
+      # behind. Override with TZ in .env for a different region.
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: ${MYSQL_DATABASE}
       MYSQL_USER: ${MYSQL_USER}
@@ -26,6 +32,7 @@ services:
     container_name: fleet_backend
     restart: unless-stopped
     environment:
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}   # see the note on the db service
       DB_HOST: db
       DB_PORT: 3306
       MYSQL_DATABASE: ${MYSQL_DATABASE}

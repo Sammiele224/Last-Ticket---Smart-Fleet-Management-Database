@@ -1,52 +1,113 @@
-INSERT INTO Depot (DepotName, City) VALUES
-  ('Hanoi Central Depot', 'Hanoi'),        -- 1
-  ('Da Nang Depot', 'Da Nang'),            -- 2
-  ('Ho Chi Minh Depot', 'Ho Chi Minh City'), -- 3
-  ('Hai Phong Depot', 'Hai Phong');        -- 4
+-- ---------------------------------------------------------------------------
+-- Depot
+-- ---------------------------------------------------------------------------
 
-INSERT INTO VehicleCategory (CategoryName) VALUES
-  ('Heavy Truck'),          -- 1
-  ('Light Van'),            -- 2
-  ('Refrigerated Truck'),   -- 3
-  ('Container Trailer');    -- 4
+INSERT INTO Depot (DepotName, City)
+VALUES
+  ('Ha Noi Depot', 'Ha Noi'),
+  ('Da Nang Depot', 'Da Nang'),
+  ('Ho Chi Minh City Depot', 'Ho Chi Minh City'),
+  ('Can Tho Depot', 'Can Tho');
 
-INSERT INTO ActivityType (ActivityTypeName) VALUES
-  ('Inspection'),           -- 1
-  ('Oil Change'),           -- 2
-  ('Brake Repair'),         -- 3
-  ('Tyre Replacement'),     -- 4
-  ('Engine Diagnostics'),   -- 5
-  ('Electrical Repair');    -- 6
+-- ---------------------------------------------------------------------------
+-- VehicleCategory
+-- ---------------------------------------------------------------------------
 
-INSERT INTO EventType (EventTypeName) VALUES
-  ('Harsh Braking'),        -- 1
-  ('Speeding'),             -- 2
-  ('Harsh Cornering'),      -- 3
-  ('Rapid Acceleration'),   -- 4
-  ('Collision'),            -- 5
-  ('Excessive Idling');     -- 6
+INSERT INTO VehicleCategory (CategoryName)
+VALUES
+  ('Delivery Van'),
+  ('Refrigerated Truck'),
+  ('Electric Van'),
+  ('Service Vehicle'),
+  ('Heavy Transport Truck');
 
-INSERT INTO AlertType (AlertTypeName) VALUES
-  ('Engine Overheat'),      -- 1
-  ('Low Battery'),          -- 2
-  ('Brake Wear'),           -- 3
-  ('Tyre Pressure'),        -- 4
-  ('Oil Pressure');         -- 5
+-- ---------------------------------------------------------------------------
+-- ActivityType
+-- ---------------------------------------------------------------------------
 
-INSERT INTO SeverityLevel (SeverityName) VALUES
-  ('Low'),                  -- 1
-  ('Medium'),               -- 2
-  ('High'),                 -- 3
-  ('Critical');             -- 4
+INSERT INTO ActivityType (ActivityTypeName)
+VALUES
+  ('Routine Inspection'),
+  ('Preventative Servicing'),
+  ('Diagnostic Testing'),
+  ('Emergency Repair'),
+  ('Component Replacement'),
+  ('EV Battery / Electrical Repair'),
+  ('Refrigeration System Repair'),
+  ('Heavy Vehicle Repair');
 
-INSERT INTO Certification (CertificationName, Description) VALUES
-  ('Class C License', 'Standard truck driving license'),          -- 1
-  ('Class E License', 'Heavy / articulated vehicle license'),     -- 2
-  ('Hazmat Handling', 'Dangerous goods transport certification'), -- 3
-  ('Refrigeration Handling', 'Cold-chain / reefer certification'),-- 4
-  ('Brake Systems', 'Brake maintenance qualification'),           -- 5
-  ('Diesel Engine', 'Diesel engine service qualification'),       -- 6
-  ('First Aid', 'Workplace first aid certification');             -- 7
+-- ---------------------------------------------------------------------------
+-- EventType
+-- ---------------------------------------------------------------------------
+
+INSERT INTO EventType (EventTypeName)
+VALUES
+  ('Harsh Braking'),
+  ('Rapid Acceleration'),
+  ('Excessive Speeding'),
+  ('Sharp Cornering'),
+  ('Excessive Idling'),
+  ('Fatigue Warning'),
+  ('Seatbelt Violation'),
+  ('Phone Distraction Alert');
+
+-- ---------------------------------------------------------------------------
+-- AlertType
+-- ---------------------------------------------------------------------------
+
+INSERT INTO AlertType (AlertTypeName)
+VALUES
+  ('Brake Wear Warning'),
+  ('Engine Overheating Risk'),
+  ('Battery Degradation'),
+  ('Oil Quality Deterioration'),
+  ('Transmission Fault Warning'),
+  ('Cooling System Anomaly'),
+  ('Tyre Pressure Irregularity');
+
+-- ---------------------------------------------------------------------------
+-- SeverityLevel
+-- ---------------------------------------------------------------------------
+
+INSERT INTO SeverityLevel (SeverityName)
+VALUES
+  ('Low'),
+  ('Medium'),
+  ('High'),
+  ('Critical');
+
+-- ---------------------------------------------------------------------------
+-- Certification
+-- ---------------------------------------------------------------------------
+
+INSERT INTO Certification (CertificationName, Description)
+VALUES
+  ('Standard Licence',
+   'Certification held by drivers for standard vehicle operation'),
+
+  ('EV Certification',
+   'Certification for operating electric vehicles'),
+
+  ('Heavy Vehicle Licence',
+   'Certification for operating heavy vehicles'),
+
+  ('Refrigerated Transport Certification',
+   'Certification for operating refrigerated transport vehicles'),
+
+  ('Hazardous Goods Certification',
+   'Certification for handling or transporting hazardous goods'),
+
+  ('Standard Vehicle Mechanic Licence',
+   'Certification required for routine and general vehicle maintenance activities'),
+
+  ('EV Technician Certification',
+   'Certification required for EV battery and electrical repair'),
+
+  ('Refrigeration Systems Certification',
+   'Certification required for refrigeration system repair'),
+
+  ('Heavy Vehicle Mechanic Licence',
+   'Certification required for heavy vehicle repair');
 
 -- ---------------------------------------------------------------------------
 -- Core entities
@@ -66,7 +127,7 @@ INSERT INTO Workshop (DepotId, WorkshopName) VALUES
   (1, 'Hanoi Main Workshop'),   -- 1
   (2, 'Da Nang Workshop'),      -- 2
   (3, 'HCMC Service Center'),   -- 3
-  (4, 'Hai Phong Workshop');    -- 4
+  (4, 'Can Tho Workshop');    -- 4
 
 INSERT INTO Driver (DriverCode, FullName, PhoneNumber, Email, EmergencyContactName, EmergencyContactPhone, EmploymentStatus, OperationalStatus, DepotId) VALUES
   ('DRV001', 'Nguyen Van An',   '0901234567', 'an.nguyen@example.com',   'Nguyen Thi Lan', '0911111111', 'Active', 'Eligible',  1), -- 1
@@ -81,7 +142,7 @@ INSERT INTO Mechanic (WorkshopId, MechanicCode, FullName, EmploymentStatus) VALU
   (3, 'MEC002', 'Hoang Thi Em',   'Active'), -- 2  (HCMC)
   (1, 'MEC003', 'Tran Van Phuc',  'Active'), -- 3  (Hanoi)
   (2, 'MEC004', 'Le Thi Hoa',     'Active'), -- 4  (Da Nang)
-  (4, 'MEC005', 'Nguyen Van Khoa','Active'); -- 5  (Hai Phong)
+  (4, 'MEC005', 'Nguyen Van Khoa','Active'); -- 5  (Can tho)
 
 -- ---------------------------------------------------------------------------
 -- Roles & users (RBAC). PasswordHash values are real bcrypt hashes (cost 12).
@@ -158,10 +219,15 @@ INSERT INTO VehicleDepotHistory (VehicleId, DepotId, StartDate, EndDate) VALUES
 -- Certifications
 -- ---------------------------------------------------------------------------
 
+-- Same stale-renumbering issue as MechanicCertification below: CertificationId
+-- 7 is now "EV Technician Certification", a MECHANIC-side cert (see
+-- ActivityCertificationRequirement) — a driver can't hold it. Replaced with 5
+-- (Hazardous Goods Certification), a real driver licence driver 1 didn't
+-- already have.
 INSERT INTO DriverCertification (DriverId, CertificationId, IssueDate, ExpiryDate) VALUES
   (1, 1, '2022-01-10', '2027-01-10'),
   (1, 2, '2023-03-01', '2028-03-01'),
-  (1, 7, '2024-05-01', '2026-05-01'),   -- expired (today is 2026-07-24)
+  (1, 5, '2024-05-01', '2026-05-01'),   -- expired
   (2, 1, '2021-06-15', '2026-06-15'),   -- expired
   (2, 4, '2023-02-01', '2027-02-01'),
   (3, 1, '2020-09-01', '2025-09-01'),   -- expired
@@ -172,25 +238,94 @@ INSERT INTO DriverCertification (DriverId, CertificationId, IssueDate, ExpiryDat
   (6, 1, '2021-12-01', '2026-12-01'),
   (6, 4, '2023-08-01', '2027-08-01');
 
+-- CertificationId 5 is "Hazardous Goods Certification" — a DRIVER licence
+-- (see VehicleCategoryRequirement below), never required by
+-- ActivityCertificationRequirement. A mechanic "holding" it is stale data left
+-- over from before Certification was renumbered (5 used to be a mechanic cert,
+-- "Brake Systems"); replaced with real mechanic-side certs (6-9) so every
+-- mechanic here actually qualifies for at least one ActivityType.
 INSERT INTO MechanicCertification (MechanicId, CertificationId, IssueDate, ExpiryDate) VALUES
-  (1, 5, '2021-01-01', '2026-01-01'),   -- expired
-  (1, 6, '2022-01-01', '2027-01-01'),
-  (2, 6, '2020-05-01', '2025-05-01'),   -- expired
-  (3, 5, '2023-01-01', '2028-01-01'),
-  (4, 7, '2024-01-01', '2026-01-01'),   -- expired
-  (5, 6, '2023-06-01', '2028-06-01');
+  (1, 9, '2021-01-01', '2026-01-01'),   -- expired (Heavy Vehicle Mechanic Licence)
+  (1, 6, '2022-01-01', '2027-01-01'),   -- Standard Vehicle Mechanic Licence
+  (2, 6, '2020-05-01', '2025-05-01'),   -- expired (Standard Vehicle Mechanic Licence)
+  (3, 8, '2023-01-01', '2028-01-01'),   -- Refrigeration Systems Certification
+  (4, 7, '2024-01-01', '2026-01-01'),   -- expired (EV Technician Certification)
+  (5, 6, '2023-06-01', '2028-06-01');   -- Standard Vehicle Mechanic Licence
 
-INSERT INTO VehicleCategoryRequirement (CategoryId, CertificationId) VALUES
-  (1, 2),   -- Heavy Truck -> Class E
-  (2, 1),   -- Light Van -> Class C
-  (3, 2),   -- Refrigerated -> Class E
-  (3, 4),   -- Refrigerated -> Refrigeration Handling
-  (4, 2);   -- Container Trailer -> Class E
+-- ---------------------------------------------------------------------------
+-- Vehicle Category Requirement
+-- ---------------------------------------------------------------------------
 
-INSERT INTO ActivityCertificationRequirement (ActivityTypeId, CertificationId) VALUES
-  (3, 5),   -- Brake Repair -> Brake Systems
-  (5, 6),   -- Engine Diagnostics -> Diesel Engine
-  (6, 6);   -- Electrical Repair -> Diesel Engine
+INSERT INTO VehicleCategoryRequirement
+  (CategoryId, CertificationId)
+SELECT
+  vc.CategoryId,
+  c.CertificationId
+FROM VehicleCategory vc
+JOIN Certification c
+WHERE
+  (vc.CategoryName = 'Delivery Van'
+   AND c.CertificationName = 'Standard Licence')
+
+OR (vc.CategoryName = 'Refrigerated Truck'
+    AND c.CertificationName = 'Standard Licence')
+
+OR (vc.CategoryName = 'Refrigerated Truck'
+    AND c.CertificationName = 'Heavy Vehicle Licence')
+
+OR (vc.CategoryName = 'Refrigerated Truck'
+    AND c.CertificationName = 'Refrigerated Transport Certification')
+
+OR (vc.CategoryName = 'Electric Van'
+    AND c.CertificationName = 'Standard Licence')
+
+OR (vc.CategoryName = 'Electric Van'
+    AND c.CertificationName = 'EV Certification')
+
+OR (vc.CategoryName = 'Service Vehicle'
+    AND c.CertificationName = 'Standard Licence')
+
+OR (vc.CategoryName = 'Heavy Transport Truck'
+    AND c.CertificationName = 'Heavy Vehicle Licence')
+
+OR (vc.CategoryName = 'Heavy Transport Truck'
+    AND c.CertificationName = 'Hazardous Goods Certification');
+
+-- ---------------------------------------------------------------------------
+-- Activity Certification Requirement
+-- ---------------------------------------------------------------------------
+
+INSERT INTO ActivityCertificationRequirement
+  (ActivityTypeId, CertificationId)
+SELECT
+  a.ActivityTypeId,
+  c.CertificationId
+FROM ActivityType a
+JOIN Certification c
+WHERE
+  (a.ActivityTypeName = 'Routine Inspection'
+   AND c.CertificationName = 'Standard Vehicle Mechanic Licence')
+
+OR (a.ActivityTypeName = 'Preventative Servicing'
+    AND c.CertificationName = 'Standard Vehicle Mechanic Licence')
+
+OR (a.ActivityTypeName = 'Diagnostic Testing'
+    AND c.CertificationName = 'Standard Vehicle Mechanic Licence')
+
+OR (a.ActivityTypeName = 'Emergency Repair'
+    AND c.CertificationName = 'Standard Vehicle Mechanic Licence')
+
+OR (a.ActivityTypeName = 'Component Replacement'
+    AND c.CertificationName = 'Standard Vehicle Mechanic Licence')
+
+OR (a.ActivityTypeName = 'EV Battery / Electrical Repair'
+    AND c.CertificationName = 'EV Technician Certification')
+
+OR (a.ActivityTypeName = 'Refrigeration System Repair'
+    AND c.CertificationName = 'Refrigeration Systems Certification')
+
+OR (a.ActivityTypeName = 'Heavy Vehicle Repair'
+    AND c.CertificationName = 'Heavy Vehicle Mechanic Licence');
 
 -- ---------------------------------------------------------------------------
 -- Safety scoring rules
@@ -251,12 +386,16 @@ INSERT INTO DriverSafetyScoreDetail (ScoreId, SeverityId, RuleId, EventCount, Ba
 -- Vehicle assignments (driver <-> vehicle over time)
 -- ---------------------------------------------------------------------------
 
+-- EndDatetime is NOT NULL (schema requires every assignment to say when the
+-- vehicle comes back — an open-ended booking would occupy it forever). The
+-- last two rows are long-running placements, still active today: "active"
+-- means the window straddles now, never a missing end date.
 INSERT INTO VehicleAssignment (VehicleId, DriverId, StartDatetime, EndDatetime) VALUES
   (1, 1, '2025-01-05 09:00:00', '2025-01-05 18:00:00'),
   (4, 4, '2025-11-10 08:00:00', '2025-11-10 17:00:00'),
   (6, 6, '2026-07-21 06:00:00', '2026-07-21 15:00:00'),
-  (1, 1, '2026-07-20 08:00:00', NULL),  -- ongoing
-  (2, 2, '2026-07-22 07:30:00', NULL);  -- ongoing
+  (1, 1, '2026-07-20 08:00:00', '2026-12-31 17:00:00'),  -- ongoing
+  (2, 2, '2026-07-22 07:30:00', '2026-12-31 17:00:00');  -- ongoing
 
 -- ---------------------------------------------------------------------------
 -- Predictive alerts, maintenance jobs, activities & assignments
@@ -292,3 +431,4 @@ INSERT INTO ActivityAssignment (ActivityId, MechanicId, LabourHours) VALUES
   (5, 2, 4.00),
   (6, 1, 2.00),   -- Hanoi mechanics on tyre replacement
   (6, 3, 1.50);
+

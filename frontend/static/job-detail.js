@@ -10,6 +10,10 @@
 // Workshop Manager will never see it. Fixing that is a backend policy change
 // (add WORKSHOP_MGR to MechanicCertification's read set) — out of scope for
 // a frontend-only change; flagging it for whoever owns backend/app/api.py.
+// UPDATE: deliberately NOT fixed — Workshop Manager's role/permissions are to
+// stay exactly as originally defined. mechanics.html now has an "Add
+// certification" screen, but it only appears for Admin (the only role with
+// write access to this resource); see COVERAGE_AUDIT.md.
 const OVERDUE_HOURS = 72;
 const LOW_COVERAGE_THRESHOLD = 2;
 
@@ -203,16 +207,61 @@ function wireAddActivity() {
     .join("");
 
   const workshopMechanics = lookups.mechanics.rows.filter((m) => m.WorkshopId === job.WorkshopId);
-  const mechanicOptions = (workshopMechanics.length ? workshopMechanics : lookups.mechanics.rows)
-    .map((m) => `<option value="${m.MechanicId}">${UI.escapeHtml(m.FullName)}</option>`)
-    .join("");
+  const mechanicPool = workshopMechanics.length ? workshopMechanics : lookups.mechanics.rows;
+
+  // The backend refuses an ActivityAssignment whose mechanic lacks a valid
+  // certification for the activity type (rules.validate_activity_assignment).
+  // Mirror that here so the picker only ever offers people who can be saved —
+  // an uncertified name in the list is a trap, not a choice.
+  function certifiedFor(activityTypeId) {
+    if (!lookups.mechanicCerts.ok || !lookups.activityCertReqs.ok) return mechanicPool;
+    const required = lookups.activityCertReqs.rows
+      .filter((r) => r.ActivityTypeId === Number(activityTypeId))
+      .map((r) => r.CertificationId);
+    if (!required.length) return mechanicPool;
+    const today = new Date();
+    return mechanicPool.filter((m) =>
+      required.every((certId) =>
+        lookups.mechanicCerts.rows.some(
+          (mc) => mc.MechanicId === m.MechanicId && mc.CertificationId === certId &&
+                  (!mc.ExpiryDate || new Date(mc.ExpiryDate) >= today)
+        )
+      )
+    );
+  }
+
+  function mechanicOptionsFor(activityTypeId) {
+    const eligible = certifiedFor(activityTypeId);
+    if (!eligible.length) return "";
+    return eligible
+      .map((m) => `<option value="${m.MechanicId}">${UI.escapeHtml(m.FullName)}</option>`)
+      .join("");
+  }
+
+  // Changing the activity type changes who is qualified, so every existing row
+  // is redrawn — keeping each row's current pick when it survives the filter.
+  function refreshMechanicRows() {
+    const options = mechanicOptionsFor(typeSelect.value);
+    const eligible = certifiedFor(typeSelect.value).length;
+    document.querySelectorAll("#mechanic-rows .mech-select").forEach((sel) => {
+      const picked = sel.value;
+      sel.innerHTML = options;
+      if ([...sel.options].some((o) => o.value === picked)) sel.value = picked;
+    });
+    const note = document.getElementById("activity-mechanic-note");
+    note.textContent = eligible
+      ? ""
+      : "No mechanic in this workshop holds the certification this activity requires.";
+    document.querySelector('#activity-form button[type="submit"]').disabled = !eligible;
+  }
+  typeSelect.addEventListener("change", refreshMechanicRows);
 
   function addMechanicRow() {
     const row = document.createElement("div");
     row.className = "mnt-field-row";
     row.style.alignItems = "center";
     row.innerHTML = `
-      <select class="mech-select">${mechanicOptions}</select>
+      <select class="mech-select">${mechanicOptionsFor(typeSelect.value)}</select>
       <input type="number" class="mech-hours" min="0.25" step="0.25" placeholder="hrs" style="max-width:6rem;" />
       <button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm mech-remove">×</button>`;
     row.querySelector(".mech-remove").addEventListener("click", () => {
@@ -225,6 +274,7 @@ function wireAddActivity() {
     document.getElementById("activity-form").reset();
     document.getElementById("mechanic-rows").innerHTML = "";
     addMechanicRow();
+    refreshMechanicRows();
     document.getElementById("activity-error").hidden = true;
     MNT.openModal(modal);
   });

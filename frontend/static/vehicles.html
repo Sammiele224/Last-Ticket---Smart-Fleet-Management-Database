@@ -26,6 +26,9 @@
         <button type="button" class="mnt-pill" data-tab="Available">Available</button>
         <button type="button" class="mnt-pill" data-tab="In Use">In Use</button>
         <button type="button" class="mnt-pill" data-tab="Maintenance">Maintenance</button>
+        <button type="button" class="mnt-pill" data-tab="Awaiting Inspection">Awaiting inspection</button>
+        <button type="button" class="mnt-pill" data-tab="Retired">Retired</button>
+        <button type="button" class="mnt-pill" data-tab="service-due">Service overdue</button>
       </div>
       <div class="mnt-toolbar-spacer"></div>
       <div class="mnt-search">
@@ -37,7 +40,7 @@
       <div class="mnt-table-wrap">
         <table class="mnt-table">
           <thead>
-            <tr><th>Registration</th><th>Category</th><th>Manufacturer / Model</th><th>Odometer</th><th>Status</th><th>Depot</th></tr>
+            <tr><th>Registration</th><th>Category</th><th>Manufacturer / Model</th><th>Odometer</th><th>Status</th><th>Service</th><th>Depot</th></tr>
           </thead>
           <tbody id="rows"><tr><td colspan="6" class="mnt-state">Loading…</td></tr></tbody>
         </table>
@@ -116,6 +119,7 @@
       <p class="mnt-modal-subtitle" id="detail-sub">–</p>
       <div id="detail-fields" style="margin-bottom:0.5rem;"></div>
       <div class="mnt-modal-actions">
+        <button type="button" class="mnt-btn mnt-btn-danger" id="vehicle-retire-btn" hidden>Retire vehicle</button>
         <button type="button" class="mnt-btn mnt-btn-outline" id="vehicle-detail-close">Close</button>
       </div>
     </div>

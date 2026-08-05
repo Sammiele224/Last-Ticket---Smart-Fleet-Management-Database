@@ -278,8 +278,9 @@ CREATE TABLE VehicleAssignment (
   VehicleId       INT NOT NULL,
   DriverId        INT NOT NULL,
   StartDatetime   DATETIME NOT NULL,
-  EndDatetime     DATETIME NULL,
-  CONSTRAINT CHK_VehicleAssignment_EndDate CHECK (EndDatetime IS NULL OR EndDatetime > StartDatetime),
+  EndDatetime     DATETIME NOT NULL,
+  -- EndDatetime is NOT NULL, so the old "IS NULL OR" escape hatch is dead logic.
+  CONSTRAINT CHK_VehicleAssignment_EndDate CHECK (EndDatetime > StartDatetime),
   CONSTRAINT FK_VehicleAssignment_Vehicle FOREIGN KEY (VehicleId) REFERENCES Vehicle(VehicleId),
   CONSTRAINT FK_VehicleAssignment_Driver FOREIGN KEY (DriverId) REFERENCES Driver(DriverId)
 );
