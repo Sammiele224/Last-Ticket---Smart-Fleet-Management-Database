@@ -29,6 +29,7 @@ let activeTopTab = "users";
 let activeRefKey = REF_OPTIONS[0].key;
 let searchTerm = "";
 let perms = {};
+let currentPage = 1;
 
 let users = [], roles = [], depots = [], workshops = [], drivers = [], mechanics = [];
 let refCache = {}; // slug -> rows (re-fetched on tab switch)
@@ -63,8 +64,16 @@ async function load() {
   wireRequirementModal();
 
   document.getElementById("ref-select").innerHTML = REF_OPTIONS.map((o) => `<option value="${o.key}">${o.label}</option>`).join("");
-  document.getElementById("ref-select").addEventListener("change", (e) => { activeRefKey = e.target.value; renderReference(); });
-  document.getElementById("search").addEventListener("input", (e) => { searchTerm = e.target.value; renderUsers(); });
+  document.getElementById("ref-select").addEventListener("change", (e) => {
+    activeRefKey = e.target.value;
+    currentPage = 1;
+    renderReference();
+  });
+  document.getElementById("search").addEventListener("input", (e) => {
+    searchTerm = e.target.value;
+    currentPage = 1;
+    renderUsers();
+  });
 
   switchTopTab("users");
 }
@@ -79,6 +88,7 @@ function wireTopTabs() {
 
 function switchTopTab(tab) {
   activeTopTab = tab;
+  currentPage = 1;
   document.querySelectorAll("#top-tabs .mnt-pill").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   document.getElementById("ref-toolbar").hidden = tab !== "reference";
   document.getElementById("search-wrap").hidden = tab !== "users";
@@ -124,6 +134,7 @@ function renderUsers() {
   const body = document.getElementById("table-body");
   if (!rows.length) {
     body.innerHTML = `<tr><td colspan="5" class="mnt-state">No users match.</td></tr>`;
+    paginateAdminTable();
     return;
   }
   body.innerHTML = rows
@@ -144,6 +155,23 @@ function renderUsers() {
       openUserModal(users.find((u) => u.UserId === Number(a.dataset.id)));
     })
   );
+  paginateAdminTable();
+}
+
+function changeAdminPage(page) {
+  currentPage = page;
+  if (activeTopTab === "users") renderUsers();
+  else if (activeTopTab === "depots") renderDepots();
+  else if (activeTopTab === "workshops") renderWorkshops();
+  else renderReference();
+}
+
+function paginateAdminTable() {
+  currentPage = MNT.paginate("table-body", {
+    id: "admin-entities",
+    page: currentPage,
+    onPageChange: changeAdminPage,
+  });
 }
 
 let editingUser = null;
@@ -268,7 +296,7 @@ function renderDepots() {
   const canW = canWrite("depots");
   document.getElementById("table-head").innerHTML = `<tr><th>Depot</th><th>City</th><th>Actions</th></tr>`;
   const body = document.getElementById("table-body");
-  if (!depots.length) { body.innerHTML = `<tr><td colspan="3" class="mnt-state">No depots.</td></tr>`; return; }
+  if (!depots.length) { body.innerHTML = `<tr><td colspan="3" class="mnt-state">No depots.</td></tr>`; paginateAdminTable(); return; }
   body.innerHTML = depots.map((d) => `<tr><td>${UI.escapeHtml(d.DepotName)}</td><td>${UI.escapeHtml(d.City)}</td><td class="mnt-actions-cell">${canW ? `<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-depot" data-id="${d.DepotId}">Edit</button>` : ""}</td></tr>`).join("");
   body.querySelectorAll(".edit-depot").forEach((button) => button.addEventListener("click", () => {
     const depot = depots.find((d) => d.DepotId === Number(button.dataset.id));
@@ -281,6 +309,7 @@ function renderDepots() {
       onSaved(updated) { Object.assign(depot, updated); renderDepots(); },
     });
   }));
+  paginateAdminTable();
 }
 
 function openDepotModal() {
@@ -318,7 +347,7 @@ function renderWorkshops() {
   const canW = canWrite("workshops");
   document.getElementById("table-head").innerHTML = `<tr><th>Workshop</th><th>Depot</th><th>Actions</th></tr>`;
   const body = document.getElementById("table-body");
-  if (!workshops.length) { body.innerHTML = `<tr><td colspan="3" class="mnt-state">No workshops.</td></tr>`; return; }
+  if (!workshops.length) { body.innerHTML = `<tr><td colspan="3" class="mnt-state">No workshops.</td></tr>`; paginateAdminTable(); return; }
   body.innerHTML = workshops
     .map((w) => `<tr><td>${UI.escapeHtml(w.WorkshopName)}</td><td>${UI.escapeHtml(depots.find((d) => d.DepotId === w.DepotId)?.DepotName || `#${w.DepotId}`)}</td><td class="mnt-actions-cell">${canW ? `<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-workshop" data-id="${w.WorkshopId}">Edit</button>` : ""}</td></tr>`)
     .join("");
@@ -334,6 +363,7 @@ function renderWorkshops() {
       onSaved(updated) { Object.assign(workshop, updated); renderWorkshops(); },
     });
   }));
+  paginateAdminTable();
 }
 
 function openWorkshopModal() {
@@ -494,6 +524,8 @@ async function renderReference() {
     addBtn.textContent = "+ Add requirement";
     addBtn.onclick = () => openRequirementModal(cfg);
   }
+
+  paginateAdminTable();
 }
 
 // --- Simple lookup add modal ---

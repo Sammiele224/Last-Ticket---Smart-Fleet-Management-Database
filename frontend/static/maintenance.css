@@ -198,6 +198,22 @@ body.mnt-body {
 .mnt-actions-cell { text-align: right !important; width: 1%; }
 .mnt-actions-cell .mnt-btn { vertical-align: middle; }
 
+/* --- Shared entity pagination --- */
+.mnt-pagination {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: 1rem 0.25rem 0; color: var(--auth-muted); font-size: 0.82rem;
+}
+.mnt-pagination[hidden] { display: none; }
+.mnt-pagination-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.35rem; }
+.mnt-page-btn {
+  min-width: 2rem; min-height: 2rem; padding: 0.35rem 0.6rem;
+  border: 1px solid var(--card-border); border-radius: 7px;
+  background: #fff; color: var(--auth-text); font: inherit; cursor: pointer;
+}
+.mnt-page-btn:hover:not(:disabled), .mnt-page-btn.active { border-color: var(--brand-orange); color: var(--brand-orange); }
+.mnt-page-btn.active { background: rgba(242, 106, 33, 0.08); font-weight: 700; }
+.mnt-page-btn:disabled { cursor: not-allowed; opacity: 0.45; }
+
 /* --- Empty / loading / error states --- */
 .mnt-state { text-align: center; padding: 2.5rem 1rem; color: var(--auth-muted); font-size: 0.9rem; }
 .mnt-state-error { color: #c8362f; }
@@ -337,6 +353,8 @@ body.mnt-body {
 
 @media (max-width: 640px) {
   .profile-grid { grid-template-columns: 1fr; gap: 0; }
+  .mnt-pagination { align-items: flex-start; flex-direction: column; }
+  .mnt-pagination-buttons { justify-content: flex-start; }
   .mnt-row { flex-wrap: wrap; }
   .mnt-row-actions { width: 100%; justify-content: flex-start; margin-top: 0.5rem; }
 }

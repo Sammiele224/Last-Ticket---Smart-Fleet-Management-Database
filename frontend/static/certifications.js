@@ -13,6 +13,8 @@ let searchTerm = "";
 let activeTab = "all"; // all | valid | expiring | expired
 let canWriteCertifications = false;
 let canWriteTraining = false;
+let certificationPage = 1;
+let trainingPage = 1;
 
 async function load() {
   if (!API.requireAuth()) return;
@@ -42,6 +44,7 @@ async function load() {
 
   document.getElementById("search").addEventListener("input", (e) => {
     searchTerm = e.target.value;
+    certificationPage = 1;
     renderCertifications();
   });
   document.querySelectorAll("#tabs .mnt-pill").forEach((btn) => {
@@ -49,6 +52,7 @@ async function load() {
       document.querySelectorAll("#tabs .mnt-pill").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       activeTab = btn.dataset.tab;
+      certificationPage = 1;
       renderCertifications();
     });
   });
@@ -88,6 +92,7 @@ function renderCertifications() {
   const body = document.getElementById("certRows");
   if (rows.length === 0) {
     body.innerHTML = `<tr><td colspan="6" class="mnt-state">No certifications match.</td></tr>`;
+    certificationPage = MNT.paginate(body, { id: "driver-certifications", page: certificationPage, onPageChange: changeCertificationPage });
     return;
   }
   body.innerHTML = rows
@@ -112,6 +117,12 @@ function renderCertifications() {
       if (certification) editCertification(certification);
     });
   });
+  certificationPage = MNT.paginate(body, { id: "driver-certifications", page: certificationPage, onPageChange: changeCertificationPage });
+}
+
+function changeCertificationPage(page) {
+  certificationPage = page;
+  renderCertifications();
 }
 
 function editCertification(certification) {
@@ -139,6 +150,7 @@ function renderTraining() {
   const el = document.getElementById("trainingRows");
   if (trainingSessions.length === 0) {
     el.innerHTML = `<div class="mnt-state">No training sessions on file.</div>`;
+    trainingPage = MNT.paginate(el, { id: "training-sessions", page: trainingPage, onPageChange: changeTrainingPage });
     return;
   }
   el.innerHTML = trainingSessions
@@ -164,6 +176,12 @@ function renderTraining() {
       if (session) editTraining(session);
     });
   });
+  trainingPage = MNT.paginate(el, { id: "training-sessions", page: trainingPage, onPageChange: changeTrainingPage });
+}
+
+function changeTrainingPage(page) {
+  trainingPage = page;
+  renderTraining();
 }
 
 function editTraining(session) {

@@ -13,6 +13,7 @@ let canWriteReviews = false;
 let selectedReviewId = null;
 let searchTerm = "";
 let activeTab = "all"; // all | pending | completed
+let currentPage = 1;
 
 async function load() {
   if (!API.requireAuth()) return;
@@ -36,6 +37,7 @@ async function load() {
 
   document.getElementById("search").addEventListener("input", (e) => {
     searchTerm = e.target.value;
+    currentPage = 1;
     render();
   });
   document.querySelectorAll("#tabs .mnt-pill").forEach((btn) => {
@@ -43,6 +45,7 @@ async function load() {
       document.querySelectorAll("#tabs .mnt-pill").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       activeTab = btn.dataset.tab;
+      currentPage = 1;
       render();
     });
   });
@@ -82,6 +85,7 @@ function render() {
   const body = document.getElementById("rows");
   if (rows.length === 0) {
     body.innerHTML = `<tr><td colspan="5" class="mnt-state">No incident reviews match.</td></tr>`;
+    currentPage = MNT.paginate(body, { id: "incident-reviews", page: currentPage, onPageChange: changePage });
     return;
   }
   body.innerHTML = [...rows]
@@ -111,6 +115,12 @@ function render() {
       });
     });
   }
+  currentPage = MNT.paginate(body, { id: "incident-reviews", page: currentPage, onPageChange: changePage });
+}
+
+function changePage(page) {
+  currentPage = page;
+  render();
 }
 
 function selectReview(reviewId) {

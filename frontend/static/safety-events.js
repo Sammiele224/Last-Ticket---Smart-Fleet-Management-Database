@@ -11,6 +11,7 @@ let eventTypeFilter = "";
 let severityFilter = "";
 let canWriteEvents = false;
 let currentUser = null;
+let currentPage = 1;
 
 const SEVERITY_CHIP = {
   Low: "mnt-chip-ok",
@@ -90,6 +91,7 @@ function render() {
   const body = document.getElementById("rows");
   if (rows.length === 0) {
     body.innerHTML = `<tr><td colspan="8" class="mnt-state">No safety events match.</td></tr>`;
+    currentPage = MNT.paginate(body, { id: "safety-events", page: currentPage, onPageChange: changePage });
     return;
   }
   body.innerHTML = [...rows]
@@ -120,6 +122,12 @@ function render() {
       if (safetyEvent) editEvent(safetyEvent);
     });
   });
+  currentPage = MNT.paginate(body, { id: "safety-events", page: currentPage, onPageChange: changePage });
+}
+
+function changePage(page) {
+  currentPage = page;
+  render();
 }
 
 function editEvent(safetyEvent) {
@@ -154,14 +162,17 @@ function editEvent(safetyEvent) {
 function wireToolbar() {
   document.getElementById("search").addEventListener("input", (e) => {
     searchTerm = e.target.value;
+    currentPage = 1;
     render();
   });
   document.getElementById("filter-event-type").addEventListener("change", (e) => {
     eventTypeFilter = e.target.value;
+    currentPage = 1;
     render();
   });
   document.getElementById("filter-severity").addEventListener("change", (e) => {
     severityFilter = e.target.value;
+    currentPage = 1;
     render();
   });
 }

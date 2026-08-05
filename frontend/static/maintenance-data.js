@@ -256,10 +256,66 @@ const MNT = (() => {
     first?.focus();
   }
 
+  // --- Shared client-side pagination -----------------------------------
+  // Entity pages already load their role-scoped rows for local search and
+  // filtering. Keep that behavior, but expose at most 100 rendered entities
+  // at a time and reuse one control layout everywhere.
+  const PAGE_SIZE = 100;
+
+  function paginate(container, { id, page = 1, onPageChange, pageSize = PAGE_SIZE } = {}) {
+    const element = typeof container === "string" ? document.getElementById(container) : container;
+    if (!element) return 1;
+    const items = [...element.children];
+    const total = items.length;
+    const pageCount = Math.max(1, Math.ceil(total / pageSize));
+    const safePage = Math.min(Math.max(1, Number(page) || 1), pageCount);
+    const startIndex = (safePage - 1) * pageSize;
+    const endIndex = Math.min(startIndex + pageSize, total);
+
+    items.forEach((item, index) => {
+      item.hidden = index < startIndex || index >= endIndex;
+    });
+
+    const paginationId = `mnt-pagination-${id || element.id}`;
+    let controls = document.getElementById(paginationId);
+    if (!controls) {
+      controls = document.createElement("nav");
+      controls.id = paginationId;
+      controls.className = "mnt-pagination";
+      controls.setAttribute("aria-label", "Pagination");
+      const anchor = element.closest(".mnt-table-wrap") || element;
+      anchor.insertAdjacentElement("afterend", controls);
+    }
+
+    controls.hidden = total <= pageSize;
+    if (controls.hidden) {
+      controls.innerHTML = "";
+      return safePage;
+    }
+
+    const pageButtons = Array.from({ length: pageCount }, (_, index) => index + 1)
+      .map((pageNumber) => `<button type="button" class="mnt-page-btn${pageNumber === safePage ? " active" : ""}" data-page="${pageNumber}" ${pageNumber === safePage ? 'aria-current="page"' : ""}>${pageNumber}</button>`)
+      .join("");
+    controls.innerHTML = `
+      <span class="mnt-pagination-info">Showing ${startIndex + 1}–${endIndex} of ${total}</span>
+      <div class="mnt-pagination-buttons">
+        <button type="button" class="mnt-page-btn" data-page="${safePage - 1}" ${safePage === 1 ? "disabled" : ""}>Previous</button>
+        ${pageButtons}
+        <button type="button" class="mnt-page-btn" data-page="${safePage + 1}" ${safePage === pageCount ? "disabled" : ""}>Next</button>
+      </div>`;
+    controls.querySelectorAll("button[data-page]:not([disabled])").forEach((button) => {
+      button.addEventListener("click", () => {
+        const nextPage = Number(button.dataset.page);
+        if (nextPage !== safePage && onPageChange) onPageChange(nextPage);
+      });
+    });
+    return safePage;
+  }
+
   return {
     permissions, canWrite, loadLookups, indexBy, currentWorkshopId,
     formatMoney, formatDateTime, formatDate, hoursSince, nowLocalSql,
-    toast, openModal, closeModal, openEditor,
+    toast, openModal, closeModal, openEditor, paginate, PAGE_SIZE,
   };
 })();
 

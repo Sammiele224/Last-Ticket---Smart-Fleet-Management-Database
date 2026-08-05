@@ -12,6 +12,7 @@ let scoreFilter = "all"; // all | below50 | below75
 let depotFilter = "";
 let searchTerm = "";
 let sortDesc = true;
+let currentPage = 1;
 
 function scoreColor(score) {
   if (score <= 50) return "#ef4444";
@@ -94,6 +95,7 @@ function render() {
   const body = document.getElementById("rows");
   if (rows.length === 0) {
     body.innerHTML = `<tr><td colspan="4" class="mnt-state">No drivers match.</td></tr>`;
+    currentPage = MNT.paginate(body, { id: "safety-scores", page: currentPage, onPageChange: changePage });
     return;
   }
   body.innerHTML = rows
@@ -113,6 +115,12 @@ function render() {
       window.location.href = `safety-score-detail.html?id=${tr.dataset.scoreId}`;
     });
   });
+  currentPage = MNT.paginate(body, { id: "safety-scores", page: currentPage, onPageChange: changePage });
+}
+
+function changePage(page) {
+  currentPage = page;
+  render();
 }
 
 function wireToolbar() {
@@ -121,19 +129,23 @@ function wireToolbar() {
       document.querySelectorAll("#score-filters .mnt-pill").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       scoreFilter = btn.dataset.filter;
+      currentPage = 1;
       render();
     });
   });
   document.getElementById("depot-filter").addEventListener("change", (e) => {
     depotFilter = e.target.value;
+    currentPage = 1;
     render();
   });
   document.getElementById("search").addEventListener("input", (e) => {
     searchTerm = e.target.value;
+    currentPage = 1;
     render();
   });
   document.getElementById("sort-score").addEventListener("click", () => {
     sortDesc = !sortDesc;
+    currentPage = 1;
     render();
   });
 }

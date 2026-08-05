@@ -30,6 +30,7 @@ let activeTab = "unactioned";
 let searchTerm = "";
 let currentUser = null;
 let workshopFilterDepotId = null; // set when signed in as a Workshop Manager
+let currentPage = 1;
 
 async function load() {
   if (!API.requireAuth()) return;
@@ -92,10 +93,17 @@ function render() {
   const list = document.getElementById("list");
   if (filtered.length === 0) {
     list.innerHTML = `<div class="mnt-state">No ${activeTab} alerts${term ? " match your search" : ""}.</div>`;
+    currentPage = MNT.paginate(list, { id: "predictive-alerts", page: currentPage, onPageChange: changePage });
     return;
   }
   list.innerHTML = "";
   filtered.forEach((a) => list.appendChild(renderRow(a)));
+  currentPage = MNT.paginate(list, { id: "predictive-alerts", page: currentPage, onPageChange: changePage });
+}
+
+function changePage(page) {
+  currentPage = page;
+  render();
 }
 
 function renderRow(alert) {
@@ -308,11 +316,13 @@ function wireToolbar() {
       document.querySelectorAll("#tabs .mnt-pill").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       activeTab = btn.dataset.tab;
+      currentPage = 1;
       render();
     });
   });
   document.getElementById("search").addEventListener("input", (e) => {
     searchTerm = e.target.value;
+    currentPage = 1;
     render();
   });
 }

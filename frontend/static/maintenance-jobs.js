@@ -15,6 +15,7 @@ let searchTerm = "";
 let currentUser = null;
 let workshopFilterId = null;
 let canWriteJobs = false;
+let currentPage = 1;
 
 async function load() {
   if (!API.requireAuth()) return;
@@ -85,6 +86,7 @@ function render() {
   const body = document.getElementById("rows");
   if (filtered.length === 0) {
     body.innerHTML = `<tr><td colspan="6" class="mnt-state">No ${activeTab} jobs${term ? " match your search" : ""}.</td></tr>`;
+    currentPage = MNT.paginate(body, { id: "maintenance-jobs", page: currentPage, onPageChange: changePage });
     return;
   }
   body.innerHTML = filtered
@@ -114,6 +116,12 @@ function render() {
       if (selected) editJob(selected);
     });
   });
+  currentPage = MNT.paginate(body, { id: "maintenance-jobs", page: currentPage, onPageChange: changePage });
+}
+
+function changePage(page) {
+  currentPage = page;
+  render();
 }
 
 function editJob(selected) {
@@ -147,11 +155,13 @@ function wireToolbar() {
       document.querySelectorAll("#tabs .mnt-pill").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       activeTab = btn.dataset.tab;
+      currentPage = 1;
       render();
     });
   });
   document.getElementById("search").addEventListener("input", (e) => {
     searchTerm = e.target.value;
+    currentPage = 1;
     render();
   });
 }
