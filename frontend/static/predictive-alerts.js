@@ -120,27 +120,50 @@ function renderRow(alert) {
 function renderRowActions(row, alert) {
   const actions = row.querySelector(".mnt-row-actions");
   const b = bucket(alert.ActionTaken);
-
-  if (b === "resolved") {
-    actions.innerHTML = `<span class="mnt-row-done">✓ Job created</span>`;
-    return;
-  }
-
   const pieces = [];
-  if (b === "acknowledged") {
+  if (b === "resolved") {
+    pieces.push(`<span class="mnt-row-done">✓ Job created</span>`);
+  } else if (b === "acknowledged") {
     pieces.push(`<span class="mnt-row-done">✓ Acknowledged</span>`);
   } else if (perms.alerts) {
     pieces.push(`<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm" data-action="acknowledge">Acknowledge</button>`);
     pieces.push(`<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm" data-action="escalate">Escalate</button>`);
   }
-  if (perms.jobs) {
+  if (perms.jobs && b !== "resolved") {
     pieces.push(`<button type="button" class="mnt-btn mnt-btn-dark mnt-btn-sm" data-action="schedule">Schedule Inspection</button>`);
+  }
+  if (perms.alerts) {
+    pieces.push(`<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm" data-action="edit">Edit</button>`);
   }
   actions.innerHTML = pieces.join("");
 
   actions.querySelector('[data-action="acknowledge"]')?.addEventListener("click", () => acknowledge(alert, row));
   actions.querySelector('[data-action="escalate"]')?.addEventListener("click", () => openEscalate(alert));
   actions.querySelector('[data-action="schedule"]')?.addEventListener("click", () => openSchedule(alert));
+  actions.querySelector('[data-action="edit"]')?.addEventListener("click", () => editAlert(alert));
+}
+
+function editAlert(alert) {
+  MNT.openEditor({
+    title: "Edit predictive alert",
+    subtitle: `Alert #${alert.AlertId}`,
+    resource: "predictive-alerts",
+    id: alert.AlertId,
+    record: alert,
+    fields: [
+      { name: "VehicleId", label: "Vehicle", type: "select", valueType: "number", required: true,
+        options: lookups.vehicles.rows.map((v) => ({ value: v.VehicleId, label: v.RegistrationNumber })) },
+      { name: "AlertTypeId", label: "Alert type", type: "select", valueType: "number", required: true,
+        options: lookups.alertTypes.rows.map((t) => ({ value: t.AlertTypeId, label: t.AlertTypeName })) },
+      { name: "GeneratedAt", label: "Generated at", type: "datetime-local", required: true },
+      { name: "ActionTaken", label: "Status", type: "select", required: true,
+        options: ["Unactioned", "Acknowledged", "Escalated", "Job Created", "Resolved"].map((value) => ({ value, label: value })) },
+    ],
+    onSaved(updated) {
+      Object.assign(alert, updated);
+      render();
+    },
+  });
 }
 
 // --- Acknowledge: instant, no modal, no page change (per the mockup) -----

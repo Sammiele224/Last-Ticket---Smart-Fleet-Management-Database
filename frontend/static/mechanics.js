@@ -33,6 +33,8 @@ let mechanics = [];
 let lookups = null;
 let jobs = [];
 let assignmentsByMechanic = new Map(); // MechanicId -> [{ activity, job, LabourHours }]
+let canWriteMechanics = false;
+let canWriteMechanicCerts = false;
 
 async function load() {
   if (!API.requireAuth()) return;
@@ -53,16 +55,19 @@ async function load() {
     // page (and its controls) still renders; loadFor() below shows 0 for load
     // columns it can't compute without the join (an honest "no data joined",
     // not a false "definitely zero" — see loadFor()'s own note).
-    const [mechRows, lk, jobsIdx, activitiesIdx, canWriteCerts] = await Promise.all([
+    const [mechRows, lk, jobsIdx, activitiesIdx, canWriteCerts, canWriteMechs] = await Promise.all([
       API.get("/api/mechanics"),
       MNT.loadLookups(),
       MNT.indexBy("/api/maintenance-jobs", "JobId"),
       MNT.indexBy("/api/maintenance-activities", "ActivityId"),
       MNT.canWrite("mechanic-certifications"),
+      MNT.canWrite("mechanics"),
     ]);
     mechanics = mechRows;
     lookups = lk;
     jobs = jobsIdx.rows;
+    canWriteMechanics = canWriteMechs;
+    canWriteMechanicCerts = canWriteCerts;
 
     assignmentsByMechanic = new Map();
     if (jobsIdx.ok && activitiesIdx.ok) {
@@ -87,7 +92,7 @@ async function load() {
     document.getElementById("new-cert-btn").hidden = !canWriteCerts;
     if (canWriteCerts) wireNewCertModal();
   } catch (err) {
-    document.getElementById("rows").innerHTML = `<tr><td colspan="4" class="mnt-state mnt-state-error">Couldn't load mechanics: ${UI.escapeHtml(err.message)}</td></tr>`;
+    document.getElementById("rows").innerHTML = `<tr><td colspan="5" class="mnt-state mnt-state-error">Couldn't load mechanics: ${UI.escapeHtml(err.message)}</td></tr>`;
     return;
   }
 
@@ -115,7 +120,7 @@ function certChips(mechanicId) {
     .map((c) => {
       const name = lookups.certifications.byId[c.CertificationId]?.CertificationName || `#${c.CertificationId}`;
       const expired = c.ExpiryDate && new Date(c.ExpiryDate) < today;
-      return `<span class="mnt-chip ${expired ? "mnt-chip-bad" : "mnt-chip-neutral"}">${UI.escapeHtml(name)}</span>`;
+      return `<span class="mnt-chip ${expired ? "mnt-chip-bad" : "mnt-chip-neutral"}">${UI.escapeHtml(name)}${canWriteMechanicCerts ? ` <button type="button" class="mnt-chip-edit edit-mechanic-certification" data-id="${c.MechanicCertId}" aria-label="Edit ${UI.escapeHtml(name)}">Edit</button>` : ""}</span>`;
     })
     .join(" ");
 }
@@ -151,7 +156,7 @@ function render() {
 
   const body = document.getElementById("rows");
   if (rows.length === 0) {
-    body.innerHTML = `<tr><td colspan="4" class="mnt-state">No mechanics match.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="5" class="mnt-state">No mechanics match.</td></tr>`;
     return;
   }
   body.innerHTML = rows
@@ -163,9 +168,67 @@ function render() {
           <td>${certChips(m.MechanicId)}</td>
           <td>${load.openActivities}</td>
           <td>${load.hoursThisWeek.toFixed(1)} hrs</td>
+          <td class="mnt-actions-cell">${canWriteMechanics ? `<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-mechanic" data-id="${m.MechanicId}">Edit</button>` : ""}</td>
         </tr>`;
     })
     .join("");
+  body.querySelectorAll(".edit-mechanic").forEach((button) => {
+    button.addEventListener("click", () => {
+      const mechanic = mechanics.find((m) => m.MechanicId === Number(button.dataset.id));
+      if (mechanic) editMechanic(mechanic);
+    });
+  });
+  body.querySelectorAll(".edit-mechanic-certification").forEach((button) => {
+    button.addEventListener("click", () => {
+      const certification = lookups.mechanicCerts.rows.find((c) => c.MechanicCertId === Number(button.dataset.id));
+      if (certification) editMechanicCertification(certification);
+    });
+  });
+}
+
+function editMechanic(mechanic) {
+  const workshopLocked = currentUser?.role === "Workshop Manager";
+  MNT.openEditor({
+    title: `Edit ${mechanic.FullName}`,
+    subtitle: workshopLocked ? "Workshop scope is fixed by your role." : `Mechanic ${mechanic.MechanicCode}`,
+    resource: "mechanics",
+    id: mechanic.MechanicId,
+    record: mechanic,
+    fields: [
+      { name: "FullName", label: "Full name", required: true },
+      { name: "MechanicCode", label: "Mechanic code", required: true },
+      { name: "EmploymentStatus", label: "Employment status", type: "select", required: true,
+        options: ["Active", "Inactive"].map((value) => ({ value, label: value })) },
+      { name: "WorkshopId", label: "Workshop", type: "select", valueType: "number", required: true, disabled: workshopLocked,
+        hint: workshopLocked ? "Workshop Managers cannot move mechanics outside their workshop." : "",
+        options: lookups.workshops.rows.map((w) => ({ value: w.WorkshopId, label: w.WorkshopName })) },
+    ],
+    onSaved(updated) {
+      Object.assign(mechanic, updated);
+      render();
+    },
+  });
+}
+
+function editMechanicCertification(certification) {
+  MNT.openEditor({
+    title: "Edit mechanic certification",
+    resource: "mechanic-certifications",
+    id: certification.MechanicCertId,
+    record: certification,
+    fields: [
+      { name: "MechanicId", label: "Mechanic", type: "select", valueType: "number", required: true,
+        options: mechanics.map((m) => ({ value: m.MechanicId, label: `${m.FullName} · ${m.MechanicCode}` })) },
+      { name: "CertificationId", label: "Certification", type: "select", valueType: "number", required: true,
+        options: lookups.certifications.rows.map((c) => ({ value: c.CertificationId, label: c.CertificationName })) },
+      { name: "IssueDate", label: "Issue date", type: "date", required: true },
+      { name: "ExpiryDate", label: "Expiry date", type: "date", nullable: true },
+    ],
+    onSaved(updated) {
+      Object.assign(certification, updated);
+      render();
+    },
+  });
 }
 
 // The mechanic list is the whole roster (or the workshop manager's own

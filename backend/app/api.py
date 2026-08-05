@@ -1,13 +1,12 @@
 from datetime import datetime
 from typing import Any
 
-import bcrypt
 from fastapi import APIRouter, Body, Depends, HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from . import rules
-from .auth import get_current_user
+from .auth import get_current_user, hash_password
 from .database import DB_NAME, engine
 
 ADMIN = "Admin"
@@ -31,7 +30,7 @@ SCOPE_ROLE_FIELD = {
 def _hash_password_payload(payload: dict) -> dict:
     pw = payload.pop("Password", None)
     if pw is not None:
-        payload["PasswordHash"] = bcrypt.hashpw(pw.encode(), bcrypt.gensalt()).decode()
+        payload["PasswordHash"] = hash_password(pw)
     return payload
 
 

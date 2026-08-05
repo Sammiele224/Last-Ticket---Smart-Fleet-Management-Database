@@ -14,6 +14,7 @@ let activeTab = "open";
 let searchTerm = "";
 let currentUser = null;
 let workshopFilterId = null;
+let canWriteJobs = false;
 
 async function load() {
   if (!API.requireAuth()) return;
@@ -29,10 +30,11 @@ async function load() {
     ]);
     jobs = jobRows;
     lookups = lk;
+    canWriteJobs = canWrite;
     document.getElementById("new-job-btn").hidden = !canWrite;
     if (canWrite) wireNewJobModal();
   } catch (err) {
-    document.getElementById("rows").innerHTML = `<tr><td colspan="5" class="mnt-state mnt-state-error">Couldn't load jobs: ${UI.escapeHtml(err.message)}</td></tr>`;
+    document.getElementById("rows").innerHTML = `<tr><td colspan="6" class="mnt-state mnt-state-error">Couldn't load jobs: ${UI.escapeHtml(err.message)}</td></tr>`;
     return;
   }
 
@@ -82,7 +84,7 @@ function render() {
 
   const body = document.getElementById("rows");
   if (filtered.length === 0) {
-    body.innerHTML = `<tr><td colspan="5" class="mnt-state">No ${activeTab} jobs${term ? " match your search" : ""}.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="6" class="mnt-state">No ${activeTab} jobs${term ? " match your search" : ""}.</td></tr>`;
     return;
   }
   body.innerHTML = filtered
@@ -96,6 +98,7 @@ function render() {
           <td>${downtimeOf(j)}</td>
           <td>${MNT.formatMoney(j.TotalCost)}</td>
           <td><span class="mnt-chip ${status.cls}">${status.label}</span></td>
+          <td class="mnt-actions-cell">${canWriteJobs ? `<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-job" data-id="${j.JobId}">Edit</button>` : ""}</td>
         </tr>`;
     })
     .join("");
@@ -103,6 +106,38 @@ function render() {
     tr.addEventListener("click", () => {
       window.location.href = `job-detail.html?id=${tr.dataset.jobId}`;
     });
+  });
+  body.querySelectorAll(".edit-job").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const selected = jobs.find((j) => j.JobId === Number(button.dataset.id));
+      if (selected) editJob(selected);
+    });
+  });
+}
+
+function editJob(selected) {
+  const workshopLocked = currentUser?.role === "Workshop Manager";
+  MNT.openEditor({
+    title: "Edit maintenance job",
+    subtitle: workshopLocked ? "Workshop scope is fixed by your role." : `Job #${selected.JobId}`,
+    resource: "maintenance-jobs",
+    id: selected.JobId,
+    record: selected,
+    fields: [
+      { name: "VehicleId", label: "Vehicle", type: "select", valueType: "number", required: true,
+        options: lookups.vehicles.rows.map((v) => ({ value: v.VehicleId, label: v.RegistrationNumber })) },
+      { name: "WorkshopId", label: "Workshop", type: "select", valueType: "number", required: true, disabled: workshopLocked,
+        options: lookups.workshops.rows.map((w) => ({ value: w.WorkshopId, label: w.WorkshopName })) },
+      { name: "OpenedDate", label: "Opened", type: "datetime-local", required: true },
+      { name: "ClosedDate", label: "Closed", type: "datetime-local", nullable: true },
+      { name: "DowntimeHours", label: "Downtime (hours)", type: "number", min: 0, step: 0.5, nullable: true },
+      { name: "TotalCost", label: "Total cost (₫)", type: "number", min: 0, step: 1000, nullable: true },
+    ],
+    onSaved(updated) {
+      Object.assign(selected, updated);
+      render();
+    },
   });
 }
 

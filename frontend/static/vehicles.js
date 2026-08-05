@@ -32,7 +32,7 @@ async function load() {
     document.getElementById("new-vehicle-btn").hidden = !canWrite;
     if (canWrite) wireNewVehicleModal();
   } catch (err) {
-    document.getElementById("rows").innerHTML = `<tr><td colspan="7" class="mnt-state mnt-state-error">Couldn't load vehicles: ${UI.escapeHtml(err.message)}</td></tr>`;
+    document.getElementById("rows").innerHTML = `<tr><td colspan="8" class="mnt-state mnt-state-error">Couldn't load vehicles: ${UI.escapeHtml(err.message)}</td></tr>`;
     return;
   }
 
@@ -96,7 +96,7 @@ function render() {
 
   const body = document.getElementById("rows");
   if (rows.length === 0) {
-    body.innerHTML = `<tr><td colspan="7" class="mnt-state">No vehicles match.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="8" class="mnt-state">No vehicles match.</td></tr>`;
     return;
   }
   body.innerHTML = rows
@@ -114,11 +114,50 @@ function render() {
           <td><span class="mnt-chip ${chipCls}">${UI.escapeHtml(v.Status)}</span></td>
           <td><span class="mnt-chip ${svc.cls}">${UI.escapeHtml(svc.label)}</span></td>
           <td>${UI.escapeHtml(depot?.DepotName || `#${v.DepotId}`)}</td>
+          <td class="mnt-actions-cell">${canWriteVehicles ? `<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-vehicle" data-id="${v.VehicleId}">Edit</button>` : ""}</td>
         </tr>`;
     })
     .join("");
   body.querySelectorAll("tr[data-vehicle-id]").forEach((tr) => {
     tr.addEventListener("click", () => openVehicleDetail(Number(tr.dataset.vehicleId)));
+  });
+  body.querySelectorAll(".edit-vehicle").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const vehicle = vehicles.find((v) => v.VehicleId === Number(button.dataset.id));
+      if (vehicle) editVehicle(vehicle);
+    });
+  });
+}
+
+function editVehicle(vehicle) {
+  const depotLocked = currentUser?.role === "Depot Manager";
+  MNT.openEditor({
+    title: `Edit ${vehicle.RegistrationNumber}`,
+    subtitle: depotLocked ? "Depot scope is fixed by your role." : "Update the vehicle record.",
+    resource: "vehicles",
+    id: vehicle.VehicleId,
+    record: vehicle,
+    fields: [
+      { name: "RegistrationNumber", label: "Registration number", required: true },
+      { name: "VIN", label: "VIN", required: true },
+      { name: "CategoryId", label: "Category", type: "select", valueType: "number", required: true,
+        options: lookups.categories.rows.map((c) => ({ value: c.CategoryId, label: c.CategoryName })) },
+      { name: "Manufacturer", label: "Manufacturer", nullable: true },
+      { name: "Model", label: "Model", nullable: true },
+      { name: "ManufactureYear", label: "Manufacture year", type: "number", min: 1900, max: 2100, nullable: true },
+      { name: "Odometer", label: "Odometer (km)", type: "number", min: 0, required: true },
+      { name: "Status", label: "Status", type: "select", required: true,
+        options: ["Available", "In Use", "Maintenance", "Awaiting Inspection", "Retired"].map((value) => ({ value, label: value })) },
+      { name: "DepotId", label: "Depot", type: "select", valueType: "number", required: true, disabled: depotLocked,
+        hint: depotLocked ? "Depot Managers cannot move records outside their assigned depot." : "",
+        options: lookups.depots.rows.map((d) => ({ value: d.DepotId, label: d.DepotName })) },
+    ],
+    onSaved(updated) {
+      Object.assign(vehicle, updated);
+      render();
+      if (!document.getElementById("vehicle-detail-modal").hidden) openVehicleDetail(vehicle.VehicleId);
+    },
   });
 }
 
@@ -230,6 +269,10 @@ function openVehicleDetail(vehicleId) {
       retireBtn.disabled = false;
     }
   };
+
+  const editBtn = document.getElementById("vehicle-edit-btn");
+  editBtn.hidden = !canWriteVehicles;
+  editBtn.onclick = () => editVehicle(vehicle);
 
   MNT.openModal(document.getElementById("vehicle-detail-modal"));
 }

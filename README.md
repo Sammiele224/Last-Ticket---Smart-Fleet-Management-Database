@@ -54,8 +54,9 @@ referentially-consistent data to show immediately.
 └────────────┘      └────────────┘      └────────────┘
 ```
 
-- **db** — `mysql:8.0`. Auto-loads [`db/init/`](db/init/) (`01_schema.sql`,
-  `02_seed.sql`) on first run. Data persists in a named Docker volume.
+- **db** — `mysql:8.0`. Auto-loads [`db/init/`](db/init/) in filename order on
+  first run, including the schema, sample data, and secondary indexes. Data
+  persists in a named Docker volume.
 - **backend** — Python 3.12 + [FastAPI](https://fastapi.tiangolo.com/),
   talking to MySQL via SQLAlchemy + PyMySQL. Waits for the DB to be ready on
   startup.
@@ -75,7 +76,9 @@ referentially-consistent data to show immediately.
 ├── db/
 │   └── init/
 │       ├── 01_schema.sql     # Full LogisticsCompanyDB schema (30 tables)
-│       └── 02_seed.sql       # Minimal sample data
+│       ├── 02_seed.sql       # Minimal sample data
+│       ├── 03_bulk_data.sql  # Larger demonstration dataset
+│       └── 04_indexes.sql    # Composite indexes for rule/query performance
 ├── backend/
 │   ├── Dockerfile
 │   ├── requirements.txt      # Python dependencies
@@ -99,6 +102,19 @@ referentially-consistent data to show immediately.
 └── resources/                # Original schema.sql + ER diagram
 ```
 
+### Secondary composite indexes
+
+[`db/init/04_indexes.sql`](db/init/04_indexes.sql) adds two non-primary,
+composite B-tree indexes based on actual backend query predicates:
+
+- `IX_VehicleAssignment_Vehicle_Period (VehicleId, StartDatetime, EndDatetime)`
+  speeds up assignment-overlap validation.
+- `IX_SafetyEvent_Timestamp_Driver (EventTimestamp, DriverId)` speeds up the
+  date-range scan used when rebuilding monthly driver safety scores.
+
+The equality/range columns come first so MySQL can use the indexes' leftmost
+prefix instead of scanning the full tables.
+
 ---
 
 ## API endpoints
@@ -108,6 +124,8 @@ referentially-consistent data to show immediately.
 | GET    | `/api/health`               | —    | Health check (DB connectivity)       |
 | POST   | `/api/login`                | —    | Exchange username+password for a JWT |
 | GET    | `/api/me`                   | 🔒   | The currently authenticated user     |
+| PUT    | `/api/me`                   | 🔒   | Update the caller's safe profile fields |
+| POST   | `/api/me/password`          | 🔒   | Verify and change the caller's password |
 | GET    | `/api/resources`            | 🔒   | REST resources the caller may access |
 | GET    | `/api/dashboard/stats`      | 🔒   | Summary counts for dashboard tiles   |
 | GET    | `/api/dashboard/depots`     | 🔒   | Depots (joined view for the UI)      |

@@ -131,10 +131,135 @@ const MNT = (() => {
     if (err) err.hidden = true;
   }
 
+  // --- Shared resource editor -------------------------------------------
+  // Every data page asks /api/resources whether its resource is writable, then
+  // uses this one modal for the actual PUT. The backend remains authoritative:
+  // it re-checks the role and row scope, so hiding a button is convenience and
+  // never the security boundary.
+  function editorModal() {
+    let backdrop = document.getElementById("mnt-resource-editor");
+    if (backdrop) return backdrop;
+    backdrop = document.createElement("div");
+    backdrop.id = "mnt-resource-editor";
+    backdrop.className = "mnt-modal-backdrop";
+    backdrop.hidden = true;
+    backdrop.innerHTML = `
+      <div class="mnt-modal" role="dialog" aria-modal="true" aria-labelledby="mnt-resource-editor-title">
+        <h3 id="mnt-resource-editor-title">Edit record</h3>
+        <p class="mnt-modal-subtitle" id="mnt-resource-editor-subtitle"></p>
+        <form id="mnt-resource-editor-form">
+          <div id="mnt-resource-editor-fields"></div>
+          <div class="mnt-modal-error" id="mnt-resource-editor-error" hidden></div>
+          <div class="mnt-modal-actions">
+            <button type="button" class="mnt-btn mnt-btn-outline" id="mnt-resource-editor-cancel">Cancel</button>
+            <button type="submit" class="mnt-btn mnt-btn-dark" id="mnt-resource-editor-save">Save changes</button>
+          </div>
+        </form>
+      </div>`;
+    document.body.appendChild(backdrop);
+    backdrop.querySelector("#mnt-resource-editor-cancel").addEventListener("click", () => closeModal(backdrop));
+    backdrop.addEventListener("click", (event) => {
+      if (event.target === backdrop) closeModal(backdrop);
+    });
+    return backdrop;
+  }
+
+  function datetimeLocalValue(value) {
+    if (!value) return "";
+    return String(value).replace(" ", "T").slice(0, 16);
+  }
+
+  function fieldControl(field, index, record) {
+    const id = `mnt-resource-editor-field-${index}`;
+    const raw = field.value !== undefined ? field.value : record[field.name];
+    const required = field.required ? " required" : "";
+    const disabled = field.disabled ? " disabled" : "";
+    const min = field.min !== undefined ? ` min="${UI.escapeHtml(field.min)}"` : "";
+    const max = field.max !== undefined ? ` max="${UI.escapeHtml(field.max)}"` : "";
+    const step = field.step !== undefined ? ` step="${UI.escapeHtml(field.step)}"` : "";
+
+    let control;
+    if (field.type === "select") {
+      const options = (field.options || []).map((option) => {
+        const value = option.value ?? option.id;
+        const label = option.label ?? option.name ?? value;
+        const selected = String(value) === String(raw ?? "") ? " selected" : "";
+        return `<option value="${UI.escapeHtml(value)}"${selected}>${UI.escapeHtml(label)}</option>`;
+      }).join("");
+      control = `<select id="${id}"${required}${disabled}>${options}</select>`;
+    } else if (field.type === "textarea") {
+      control = `<textarea id="${id}"${required}${disabled}>${UI.escapeHtml(raw ?? "")}</textarea>`;
+    } else if (field.type === "checkbox") {
+      control = `<label class="mnt-editor-check"><input id="${id}" type="checkbox"${raw ? " checked" : ""}${disabled} /> <span>${UI.escapeHtml(field.checkboxLabel || field.label)}</span></label>`;
+    } else {
+      const type = field.type || "text";
+      const value = type === "datetime-local" ? datetimeLocalValue(raw) : (raw ?? "");
+      control = `<input id="${id}" type="${UI.escapeHtml(type)}" value="${UI.escapeHtml(value)}"${required}${disabled}${min}${max}${step} />`;
+    }
+
+    return `
+      <div class="mnt-field" data-editor-field="${index}">
+        ${field.type === "checkbox" ? "" : `<label for="${id}">${UI.escapeHtml(field.label)}</label>`}
+        ${control}
+        ${field.hint ? `<p class="mnt-field-hint">${UI.escapeHtml(field.hint)}</p>` : ""}
+      </div>`;
+  }
+
+  function editorValue(field, index) {
+    const input = document.getElementById(`mnt-resource-editor-field-${index}`);
+    if (field.type === "checkbox") return input.checked;
+    let value = input.value;
+    if (field.type === "number") value = value === "" ? null : Number(value);
+    else if (field.type === "select" && field.valueType === "number") value = value === "" ? null : Number(value);
+    else if (field.type === "datetime-local") value = value ? `${value.replace("T", " ")}:00` : null;
+    else if (value === "" && field.nullable) value = null;
+    return field.transform ? field.transform(value) : value;
+  }
+
+  function openEditor({ title, subtitle = "", resource, id, record, fields, onSaved }) {
+    const backdrop = editorModal();
+    const editableFields = fields.filter((field) => !field.hidden);
+    backdrop.querySelector("#mnt-resource-editor-title").textContent = title;
+    const subtitleEl = backdrop.querySelector("#mnt-resource-editor-subtitle");
+    subtitleEl.textContent = subtitle;
+    subtitleEl.hidden = !subtitle;
+    backdrop.querySelector("#mnt-resource-editor-fields").innerHTML = editableFields
+      .map((field, index) => fieldControl(field, index, record))
+      .join("");
+    const errorEl = backdrop.querySelector("#mnt-resource-editor-error");
+    errorEl.hidden = true;
+
+    const form = backdrop.querySelector("#mnt-resource-editor-form");
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      const save = backdrop.querySelector("#mnt-resource-editor-save");
+      save.disabled = true;
+      errorEl.hidden = true;
+      try {
+        const payload = {};
+        editableFields.forEach((field, index) => {
+          if (!field.disabled && field.submit !== false) payload[field.name] = editorValue(field, index);
+        });
+        const updated = await API.put(`/api/${resource}/${id}`, payload);
+        if (onSaved) await onSaved(updated);
+        closeModal(backdrop);
+        toast("Changes saved");
+      } catch (err) {
+        errorEl.textContent = err.message;
+        errorEl.hidden = false;
+      } finally {
+        save.disabled = false;
+      }
+    };
+    openModal(backdrop);
+    const first = backdrop.querySelector("input:not([disabled]), select:not([disabled]), textarea:not([disabled])");
+    first?.focus();
+  }
+
   return {
     permissions, canWrite, loadLookups, indexBy, currentWorkshopId,
     formatMoney, formatDateTime, formatDate, hoursSince, nowLocalSql,
-    toast, openModal, closeModal,
+    toast, openModal, closeModal, openEditor,
   };
 })();
 

@@ -16,6 +16,7 @@ let currentUser = null;
 let depotFilterId = null;
 let activeTab = "all";
 let searchTerm = "";
+let canWriteDrivers = false;
 
 async function load() {
   if (!API.requireAuth()) return;
@@ -48,10 +49,11 @@ async function load() {
       }
     }
 
+    canWriteDrivers = canWrite;
     document.getElementById("new-driver-btn").hidden = !canWrite;
     if (canWrite) wireNewDriverModal();
   } catch (err) {
-    document.getElementById("rows").innerHTML = `<tr><td colspan="5" class="mnt-state mnt-state-error">Couldn't load drivers: ${UI.escapeHtml(err.message)}</td></tr>`;
+    document.getElementById("rows").innerHTML = `<tr><td colspan="6" class="mnt-state mnt-state-error">Couldn't load drivers: ${UI.escapeHtml(err.message)}</td></tr>`;
     return;
   }
 
@@ -87,7 +89,7 @@ function render() {
 
   const body = document.getElementById("rows");
   if (rows.length === 0) {
-    body.innerHTML = `<tr><td colspan="5" class="mnt-state">No drivers match.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="6" class="mnt-state">No drivers match.</td></tr>`;
     return;
   }
   body.innerHTML = rows
@@ -102,11 +104,50 @@ function render() {
           <td>${UI.escapeHtml(depot?.DepotName || `#${d.DepotId}`)}</td>
           <td><span class="mnt-chip ${blocked ? "mnt-chip-bad" : "mnt-chip-ok"}">${UI.escapeHtml(d.OperationalStatus)}</span></td>
           <td>${score ? Math.round(Number(score.Score)) : "–"}</td>
+          <td class="mnt-actions-cell">${canWriteDrivers ? `<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-driver" data-id="${d.DriverId}">Edit</button>` : ""}</td>
         </tr>`;
     })
     .join("");
   body.querySelectorAll("tr[data-driver-id]").forEach((tr) => {
     tr.addEventListener("click", () => openDriverDetail(Number(tr.dataset.driverId)));
+  });
+  body.querySelectorAll(".edit-driver").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const driver = drivers.find((d) => d.DriverId === Number(button.dataset.id));
+      if (driver) editDriver(driver);
+    });
+  });
+}
+
+function editDriver(driver) {
+  const depotLocked = currentUser?.role === "Depot Manager";
+  MNT.openEditor({
+    title: `Edit ${driver.FullName}`,
+    subtitle: depotLocked ? "Depot scope is fixed by your role." : `Driver ${driver.DriverCode}`,
+    resource: "drivers",
+    id: driver.DriverId,
+    record: driver,
+    fields: [
+      { name: "FullName", label: "Full name", required: true },
+      { name: "DriverCode", label: "Driver code", required: true },
+      { name: "PhoneNumber", label: "Phone", nullable: true },
+      { name: "Email", label: "Email", type: "email", nullable: true },
+      { name: "EmergencyContactName", label: "Emergency contact", nullable: true },
+      { name: "EmergencyContactPhone", label: "Emergency phone", nullable: true },
+      { name: "EmploymentStatus", label: "Employment status", type: "select", required: true,
+        options: ["Active", "Inactive"].map((value) => ({ value, label: value })) },
+      { name: "OperationalStatus", label: "Operational status", type: "select", required: true,
+        options: ["Eligible", "Suspended"].map((value) => ({ value, label: value })) },
+      { name: "DepotId", label: "Depot", type: "select", valueType: "number", required: true, disabled: depotLocked,
+        hint: depotLocked ? "Depot Managers cannot move drivers outside their assigned depot." : "",
+        options: lookups.depots.rows.map((d) => ({ value: d.DepotId, label: d.DepotName })) },
+    ],
+    onSaved(updated) {
+      Object.assign(driver, updated);
+      render();
+      if (!document.getElementById("driver-detail-modal").hidden) openDriverDetail(driver.DriverId);
+    },
   });
 }
 
@@ -248,6 +289,10 @@ function openDriverDetail(driverId) {
   } else {
     assignEl.innerHTML = `<div class="mnt-state">No active assignment.</div>`;
   }
+
+  const editBtn = document.getElementById("driver-edit-btn");
+  editBtn.hidden = !canWriteDrivers;
+  editBtn.onclick = () => editDriver(driver);
 
   MNT.openModal(document.getElementById("driver-detail-modal"));
 }

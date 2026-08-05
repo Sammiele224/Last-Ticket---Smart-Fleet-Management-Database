@@ -23,13 +23,74 @@
       <div class="mnt-state">Loading…</div>
     </section>
 
-    <section class="mnt-card" id="contact-card" hidden>
-      <div class="mnt-section-head"><h2>Contact</h2></div>
-      <div class="mnt-stats" id="contact-fields"></div>
+    <div class="profile-grid">
+      <section class="mnt-card" id="account-card" hidden>
+        <div class="mnt-section-head"><h2>Account details</h2></div>
+        <p class="profile-section-note">Your username and role are managed by an administrator.</p>
+        <form id="account-form">
+          <div class="mnt-field-row">
+            <div class="mnt-field">
+              <label for="profile-username">Username</label>
+              <input id="profile-username" type="text" readonly />
+            </div>
+            <div class="mnt-field">
+              <label for="profile-role">Role</label>
+              <input id="profile-role" type="text" readonly />
+            </div>
+          </div>
+          <div class="mnt-field">
+            <label for="profile-account-email">Account email</label>
+            <input id="profile-account-email" type="email" maxlength="100" autocomplete="email" required />
+            <p class="mnt-field-hint">Used for your login account and administrative contact.</p>
+          </div>
+          <div class="mnt-modal-error" id="account-error" hidden></div>
+          <div class="mnt-modal-actions">
+            <button type="submit" class="mnt-btn mnt-btn-dark" id="account-save">Save account</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="mnt-card" id="password-card" hidden>
+        <div class="mnt-section-head"><h2>Change password</h2></div>
+        <p class="profile-section-note">Confirm your current password before choosing a new one.</p>
+        <form id="password-form">
+          <div class="mnt-field">
+            <label for="current-password">Current password</label>
+            <input id="current-password" type="password" autocomplete="current-password" required />
+          </div>
+          <div class="mnt-field-row">
+            <div class="mnt-field">
+              <label for="new-password">New password</label>
+              <input id="new-password" type="password" minlength="8" maxlength="72" autocomplete="new-password" required />
+            </div>
+            <div class="mnt-field">
+              <label for="confirm-password">Confirm password</label>
+              <input id="confirm-password" type="password" minlength="8" maxlength="72" autocomplete="new-password" required />
+            </div>
+          </div>
+          <p class="mnt-field-hint profile-password-hint">Use at least 8 characters. Your password is stored only as a bcrypt hash.</p>
+          <div class="mnt-modal-error" id="password-error" hidden></div>
+          <div class="mnt-modal-actions">
+            <button type="submit" class="mnt-btn mnt-btn-dark" id="password-save">Change password</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <section class="mnt-card" id="personal-card" hidden>
+      <div class="mnt-section-head"><h2 id="personal-title">Personal details</h2></div>
+      <p class="profile-section-note" id="personal-note"></p>
+      <form id="personal-form">
+        <div id="personal-fields"></div>
+        <div class="mnt-modal-error" id="personal-error" hidden></div>
+        <div class="mnt-modal-actions">
+          <button type="submit" class="mnt-btn mnt-btn-dark" id="personal-save">Save personal details</button>
+        </div>
+      </form>
     </section>
 
     <section class="mnt-card" id="certs-card" hidden>
-      <div class="mnt-section-head"><h2>Certifications</h2></div>
+      <div class="mnt-section-head"><h2>Certifications</h2><span class="mnt-chip mnt-chip-neutral">Managed record</span></div>
       <div id="certs-list"></div>
     </section>
   </main>

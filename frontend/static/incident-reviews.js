@@ -30,7 +30,7 @@ async function load() {
     lookups = { safetyEvents, drivers, eventTypes };
     canWriteReviews = canWrite;
   } catch (err) {
-    document.getElementById("rows").innerHTML = `<tr><td colspan="4" class="mnt-state mnt-state-error">Couldn't load incident reviews: ${UI.escapeHtml(err.message)}</td></tr>`;
+    document.getElementById("rows").innerHTML = `<tr><td colspan="5" class="mnt-state mnt-state-error">Couldn't load incident reviews: ${UI.escapeHtml(err.message)}</td></tr>`;
     return;
   }
 
@@ -81,7 +81,7 @@ function render() {
   const rows = visibleReviews();
   const body = document.getElementById("rows");
   if (rows.length === 0) {
-    body.innerHTML = `<tr><td colspan="4" class="mnt-state">No incident reviews match.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="5" class="mnt-state">No incident reviews match.</td></tr>`;
     return;
   }
   body.innerHTML = [...rows]
@@ -95,6 +95,7 @@ function render() {
           <td>${UI.escapeHtml(eventTypeName(r) || "Safety event")}</td>
           <td>${MNT.formatDate(r.ReviewDate)}</td>
           <td><span class="mnt-chip ${r.ReviewStatus === "Completed" ? "mnt-chip-ok" : "mnt-chip-caution"}">${UI.escapeHtml(r.ReviewStatus)}</span></td>
+          <td class="mnt-actions-cell">${canWriteReviews ? `<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-review" data-id="${r.ReviewId}">Edit</button>` : ""}</td>
         </tr>`;
     })
     .join("");
@@ -102,6 +103,12 @@ function render() {
   if (canWriteReviews) {
     body.querySelectorAll("tr.mnt-clickable[data-review-id]").forEach((tr) => {
       tr.addEventListener("click", () => selectReview(Number(tr.dataset.reviewId)));
+    });
+    body.querySelectorAll(".edit-review").forEach((button) => {
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        selectReview(Number(button.dataset.id));
+      });
     });
   }
 }
@@ -111,13 +118,17 @@ function selectReview(reviewId) {
   const review = reviews.find((r) => r.ReviewId === reviewId);
   const driver = driverOf(review);
   document.getElementById("review-panel-subtitle").textContent =
-    `${driver?.FullName || "Unknown driver"} · ${eventTypeName(review) || "Safety event"} · closing this unblocks the driver.`;
+    review.ReviewStatus === "Pending"
+      ? `${driver?.FullName || "Unknown driver"} · ${eventTypeName(review) || "Safety event"} · closing this unblocks the driver.`
+      : `${driver?.FullName || "Unknown driver"} · ${eventTypeName(review) || "Safety event"} · update the recorded outcome.`;
   document.getElementById("review-comments").value = review.Comments || "";
   const recSelect = document.getElementById("review-recommendation");
   if ([...recSelect.options].some((o) => o.value === review.Recommendation)) {
     recSelect.value = review.Recommendation;
   }
   document.getElementById("review-error").hidden = true;
+  document.getElementById("save-draft-btn").hidden = review.ReviewStatus !== "Pending";
+  document.getElementById("review-submit-btn").textContent = review.ReviewStatus === "Pending" ? "Close review" : "Save changes";
   document.getElementById("review-panel").hidden = false;
   document.getElementById("review-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
@@ -148,7 +159,8 @@ async function saveReview(status) {
 function wireReviewForm() {
   document.getElementById("review-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    saveReview("Completed");
+    const review = reviews.find((r) => r.ReviewId === selectedReviewId);
+    saveReview(review?.ReviewStatus === "Pending" ? "Completed" : review?.ReviewStatus || "Completed");
   });
   document.getElementById("save-draft-btn").addEventListener("click", () => saveReview("Pending"));
 }

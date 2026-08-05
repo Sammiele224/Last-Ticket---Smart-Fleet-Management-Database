@@ -44,6 +44,11 @@ def verify_password(plain: str, password_hash: str) -> bool:
         return False
 
 
+def hash_password(plain: str) -> str:
+    """Hash a password with bcrypt; plaintext is never stored."""
+    return bcrypt.hashpw(plain.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+
 def _load_user(where_clause: str, params: dict) -> dict | None:
     sql = text(
         f"""

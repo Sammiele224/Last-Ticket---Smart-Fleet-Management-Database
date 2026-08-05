@@ -11,27 +11,32 @@ let trainingSessions = [];
 let lookups = null;
 let searchTerm = "";
 let activeTab = "all"; // all | valid | expiring | expired
+let canWriteCertifications = false;
+let canWriteTraining = false;
 
 async function load() {
   if (!API.requireAuth()) return;
   await SiteHeader.mount({ active: "certifications" });
 
   try {
-    const [certData, trainingData, drivers, certTypes, canWrite] = await Promise.all([
+    const [certData, trainingData, drivers, certTypes, canWrite, canWriteTrainingSessions] = await Promise.all([
       API.get("/api/driver-certifications"),
       API.get("/api/training-sessions"),
       MNT.indexBy("/api/drivers", "DriverId"),
       MNT.indexBy("/api/certifications", "CertificationId"),
       MNT.canWrite("driver-certifications"),
+      MNT.canWrite("training-sessions"),
     ]);
     certifications = certData;
     trainingSessions = trainingData;
     lookups = { drivers, certTypes };
 
+    canWriteCertifications = canWrite;
+    canWriteTraining = canWriteTrainingSessions;
     document.getElementById("new-cert-btn").hidden = !canWrite;
     if (canWrite) wireNewCertModal();
   } catch (err) {
-    document.getElementById("certRows").innerHTML = `<tr><td colspan="5" class="mnt-state mnt-state-error">Couldn't load certifications: ${UI.escapeHtml(err.message)}</td></tr>`;
+    document.getElementById("certRows").innerHTML = `<tr><td colspan="6" class="mnt-state mnt-state-error">Couldn't load certifications: ${UI.escapeHtml(err.message)}</td></tr>`;
     return;
   }
 
@@ -82,7 +87,7 @@ function renderCertifications() {
     `${certifications.length} certifications · ${tally["Valid"] || 0} valid · ${tally["Expiring soon"] || 0} expiring soon · ${tally["Expired"] || 0} expired`;
   const body = document.getElementById("certRows");
   if (rows.length === 0) {
-    body.innerHTML = `<tr><td colspan="5" class="mnt-state">No certifications match.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="6" class="mnt-state">No certifications match.</td></tr>`;
     return;
   }
   body.innerHTML = rows
@@ -97,9 +102,37 @@ function renderCertifications() {
           <td>${MNT.formatDate(c.IssueDate)}</td>
           <td>${c.ExpiryDate ? MNT.formatDate(c.ExpiryDate) : "–"}</td>
           <td><span class="mnt-chip ${status.cls}">${status.label}</span></td>
+          <td class="mnt-actions-cell">${canWriteCertifications ? `<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-certification" data-id="${c.DriverCertId}">Edit</button>` : ""}</td>
         </tr>`;
     })
     .join("");
+  body.querySelectorAll(".edit-certification").forEach((button) => {
+    button.addEventListener("click", () => {
+      const certification = certifications.find((c) => c.DriverCertId === Number(button.dataset.id));
+      if (certification) editCertification(certification);
+    });
+  });
+}
+
+function editCertification(certification) {
+  MNT.openEditor({
+    title: "Edit driver certification",
+    resource: "driver-certifications",
+    id: certification.DriverCertId,
+    record: certification,
+    fields: [
+      { name: "DriverId", label: "Driver", type: "select", valueType: "number", required: true,
+        options: lookups.drivers.rows.map((d) => ({ value: d.DriverId, label: `${d.FullName} · ${d.DriverCode}` })) },
+      { name: "CertificationId", label: "Certification", type: "select", valueType: "number", required: true,
+        options: lookups.certTypes.rows.map((c) => ({ value: c.CertificationId, label: c.CertificationName })) },
+      { name: "IssueDate", label: "Issue date", type: "date", required: true },
+      { name: "ExpiryDate", label: "Expiry date", type: "date", nullable: true },
+    ],
+    onSaved(updated) {
+      Object.assign(certification, updated);
+      renderCertifications();
+    },
+  });
 }
 
 function renderTraining() {
@@ -116,12 +149,44 @@ function renderTraining() {
         <div class="mnt-activity">
           <div class="mnt-activity-top">
             <span class="mnt-activity-title">${UI.escapeHtml(driver?.FullName || `Driver #${t.DriverId}`)} · ${UI.escapeHtml(t.SessionType)}</span>
-            <span class="mnt-chip ${chipCls}">${UI.escapeHtml(t.SessionStatus)}</span>
+            <div class="mnt-row-actions">
+              <span class="mnt-chip ${chipCls}">${UI.escapeHtml(t.SessionStatus)}</span>
+              ${canWriteTraining ? `<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-training" data-id="${t.SessionId}">Edit</button>` : ""}
+            </div>
           </div>
           <div class="mnt-activity-meta">${UI.escapeHtml(t.Reason || "")} · scheduled ${MNT.formatDate(t.ScheduledDate)}${t.CompletedDate ? ` · completed ${MNT.formatDate(t.CompletedDate)}` : ""}</div>
         </div>`;
     })
     .join("");
+  el.querySelectorAll(".edit-training").forEach((button) => {
+    button.addEventListener("click", () => {
+      const session = trainingSessions.find((t) => t.SessionId === Number(button.dataset.id));
+      if (session) editTraining(session);
+    });
+  });
+}
+
+function editTraining(session) {
+  MNT.openEditor({
+    title: "Edit training session",
+    resource: "training-sessions",
+    id: session.SessionId,
+    record: session,
+    fields: [
+      { name: "DriverId", label: "Driver", type: "select", valueType: "number", required: true,
+        options: lookups.drivers.rows.map((d) => ({ value: d.DriverId, label: `${d.FullName} · ${d.DriverCode}` })) },
+      { name: "SessionType", label: "Session type", required: true },
+      { name: "Reason", label: "Reason", type: "textarea", nullable: true },
+      { name: "ScheduledDate", label: "Scheduled date", type: "date", nullable: true },
+      { name: "CompletedDate", label: "Completed date", type: "date", nullable: true },
+      { name: "SessionStatus", label: "Status", type: "select", required: true,
+        options: ["Scheduled", "Completed", "Cancelled"].map((value) => ({ value, label: value })) },
+    ],
+    onSaved(updated) {
+      Object.assign(session, updated);
+      renderTraining();
+    },
+  });
 }
 
 // The driver list is the whole roster, so the modal's <select> gets a filter

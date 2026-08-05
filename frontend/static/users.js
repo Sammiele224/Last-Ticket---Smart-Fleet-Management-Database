@@ -135,13 +135,12 @@ function renderUsers() {
           <td>${UI.escapeHtml(role)}</td>
           <td>${UI.escapeHtml(scopeLabel(u))}</td>
           <td><span class="mnt-chip ${u.IsActive ? "mnt-chip-ok" : "mnt-chip-neutral"}">${u.IsActive ? "Active" : "Inactive"}</span></td>
-          <td>${canWrite("users") ? `<a href="#" class="edit-user" data-id="${u.UserId}">Edit</a>` : ""}</td>
+          <td class="mnt-actions-cell">${canWrite("users") ? `<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-user" data-id="${u.UserId}">Edit</button>` : ""}</td>
         </tr>`;
     })
     .join("");
   body.querySelectorAll(".edit-user").forEach((a) =>
-    a.addEventListener("click", (e) => {
-      e.preventDefault();
+    a.addEventListener("click", () => {
       openUserModal(users.find((u) => u.UserId === Number(a.dataset.id)));
     })
   );
@@ -266,10 +265,22 @@ async function reloadUsers() {
 // DEPOTS
 // =========================================================================
 function renderDepots() {
-  document.getElementById("table-head").innerHTML = `<tr><th>Depot</th><th>City</th></tr>`;
+  const canW = canWrite("depots");
+  document.getElementById("table-head").innerHTML = `<tr><th>Depot</th><th>City</th><th>Actions</th></tr>`;
   const body = document.getElementById("table-body");
-  if (!depots.length) { body.innerHTML = `<tr><td colspan="2" class="mnt-state">No depots.</td></tr>`; return; }
-  body.innerHTML = depots.map((d) => `<tr><td>${UI.escapeHtml(d.DepotName)}</td><td>${UI.escapeHtml(d.City)}</td></tr>`).join("");
+  if (!depots.length) { body.innerHTML = `<tr><td colspan="3" class="mnt-state">No depots.</td></tr>`; return; }
+  body.innerHTML = depots.map((d) => `<tr><td>${UI.escapeHtml(d.DepotName)}</td><td>${UI.escapeHtml(d.City)}</td><td class="mnt-actions-cell">${canW ? `<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-depot" data-id="${d.DepotId}">Edit</button>` : ""}</td></tr>`).join("");
+  body.querySelectorAll(".edit-depot").forEach((button) => button.addEventListener("click", () => {
+    const depot = depots.find((d) => d.DepotId === Number(button.dataset.id));
+    MNT.openEditor({
+      title: "Edit depot", resource: "depots", id: depot.DepotId, record: depot,
+      fields: [
+        { name: "DepotName", label: "Depot name", required: true },
+        { name: "City", label: "City", required: true },
+      ],
+      onSaved(updated) { Object.assign(depot, updated); renderDepots(); },
+    });
+  }));
 }
 
 function openDepotModal() {
@@ -304,12 +315,25 @@ function wireDepotModal() {
 // WORKSHOPS
 // =========================================================================
 function renderWorkshops() {
-  document.getElementById("table-head").innerHTML = `<tr><th>Workshop</th><th>Depot</th></tr>`;
+  const canW = canWrite("workshops");
+  document.getElementById("table-head").innerHTML = `<tr><th>Workshop</th><th>Depot</th><th>Actions</th></tr>`;
   const body = document.getElementById("table-body");
-  if (!workshops.length) { body.innerHTML = `<tr><td colspan="2" class="mnt-state">No workshops.</td></tr>`; return; }
+  if (!workshops.length) { body.innerHTML = `<tr><td colspan="3" class="mnt-state">No workshops.</td></tr>`; return; }
   body.innerHTML = workshops
-    .map((w) => `<tr><td>${UI.escapeHtml(w.WorkshopName)}</td><td>${UI.escapeHtml(depots.find((d) => d.DepotId === w.DepotId)?.DepotName || `#${w.DepotId}`)}</td></tr>`)
+    .map((w) => `<tr><td>${UI.escapeHtml(w.WorkshopName)}</td><td>${UI.escapeHtml(depots.find((d) => d.DepotId === w.DepotId)?.DepotName || `#${w.DepotId}`)}</td><td class="mnt-actions-cell">${canW ? `<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-workshop" data-id="${w.WorkshopId}">Edit</button>` : ""}</td></tr>`)
     .join("");
+  body.querySelectorAll(".edit-workshop").forEach((button) => button.addEventListener("click", () => {
+    const workshop = workshops.find((w) => w.WorkshopId === Number(button.dataset.id));
+    MNT.openEditor({
+      title: "Edit workshop", resource: "workshops", id: workshop.WorkshopId, record: workshop,
+      fields: [
+        { name: "WorkshopName", label: "Workshop name", required: true },
+        { name: "DepotId", label: "Depot", type: "select", valueType: "number", required: true,
+          options: depots.map((d) => ({ value: d.DepotId, label: d.DepotName })) },
+      ],
+      onSaved(updated) { Object.assign(workshop, updated); renderWorkshops(); },
+    });
+  }));
 }
 
 function openWorkshopModal() {
@@ -359,7 +383,7 @@ async function renderReference() {
           <tr>
             <td>${UI.escapeHtml(r[cfg.nameField])}</td>
             ${cfg.descField ? `<td>${UI.escapeHtml(r[cfg.descField] || "–")}</td>` : ""}
-            <td>${canW ? `<a href="#" class="del-simple" data-id="${r[cfg.idField]}">Delete</a>` : ""}</td>
+            <td class="mnt-actions-cell">${canW ? `<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-simple" data-id="${r[cfg.idField]}">Edit</button> <a href="#" class="del-simple" data-id="${r[cfg.idField]}">Delete</a>` : ""}</td>
           </tr>`).join("")
       : `<tr><td colspan="${cfg.descField ? 3 : 2}" class="mnt-state">No rows yet.</td></tr>`;
     document.querySelectorAll(".del-simple").forEach((a) =>
@@ -371,6 +395,22 @@ async function renderReference() {
           refCache[opt.key] = await API.get(`/api/${opt.key}`);
           renderReference();
         } catch (err) { alert(err.message); }
+      })
+    );
+    document.querySelectorAll(".edit-simple").forEach((button) =>
+      button.addEventListener("click", () => {
+        const row = rows.find((r) => r[cfg.idField] === Number(button.dataset.id));
+        MNT.openEditor({
+          title: `Edit ${cfg.label.replace(/s$/, "")}`,
+          resource: cfg.slug,
+          id: row[cfg.idField],
+          record: row,
+          fields: [
+            { name: cfg.nameField, label: "Name", required: true },
+            ...(cfg.descField ? [{ name: cfg.descField, label: "Description", type: "textarea", nullable: true }] : []),
+          ],
+          onSaved(updated) { Object.assign(row, updated); renderReference(); },
+        });
       })
     );
     addBtn.hidden = !canW;
@@ -394,12 +434,12 @@ async function renderReference() {
               <td>${r.AdditionalDeductionPoints != null ? `-${Number(r.AdditionalDeductionPoints)}` : "–"}</td>
               <td>${UI.escapeHtml(r.ConditionDescription || "–")}</td>
               <td>${MNT.formatDate(r.EffectiveFrom)}${r.EffectiveTo ? ` → ${MNT.formatDate(r.EffectiveTo)}` : ""}</td>
-              <td>${canW ? `<a href="#" class="edit-penalty" data-id="${r.RuleId}">Edit</a>` : ""}</td>
+              <td class="mnt-actions-cell">${canW ? `<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-penalty" data-id="${r.RuleId}">Edit</button>` : ""}</td>
             </tr>`;
         }).join("")
       : `<tr><td colspan="6" class="mnt-state">No penalty rules yet.</td></tr>`;
     document.querySelectorAll(".edit-penalty").forEach((a) =>
-      a.addEventListener("click", (e) => { e.preventDefault(); openPenaltyModal(rows.find((r) => r.RuleId === Number(a.dataset.id))); })
+      a.addEventListener("click", () => { openPenaltyModal(rows.find((r) => r.RuleId === Number(a.dataset.id))); })
     );
     addBtn.hidden = !canW;
     addBtn.textContent = "+ Add rule";
@@ -418,7 +458,7 @@ async function renderReference() {
       ? rows.map((r) => {
           const aName = refCache[cfg.aSlug].find((x) => x[cfg.aIdField] === r[cfg.aIdField])?.[cfg.aNameField] || `#${r[cfg.aIdField]}`;
           const certName = refCache.certifications.find((c) => c.CertificationId === r.CertificationId)?.CertificationName || `#${r.CertificationId}`;
-          return `<tr><td>${UI.escapeHtml(aName)}</td><td>${UI.escapeHtml(certName)}</td><td>${canW ? `<a href="#" class="del-req" data-id="${r.RequirementId}">Delete</a>` : ""}</td></tr>`;
+          return `<tr><td>${UI.escapeHtml(aName)}</td><td>${UI.escapeHtml(certName)}</td><td class="mnt-actions-cell">${canW ? `<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-req" data-id="${r.RequirementId}">Edit</button> <a href="#" class="del-req" data-id="${r.RequirementId}">Delete</a>` : ""}</td></tr>`;
         }).join("")
       : `<tr><td colspan="3" class="mnt-state">No requirements yet.</td></tr>`;
     document.querySelectorAll(".del-req").forEach((a) =>
@@ -430,6 +470,24 @@ async function renderReference() {
           refCache[cfg.slug] = await API.get(`/api/${cfg.slug}`);
           renderReference();
         } catch (err) { alert(err.message); }
+      })
+    );
+    document.querySelectorAll(".edit-req").forEach((button) =>
+      button.addEventListener("click", () => {
+        const row = rows.find((r) => r.RequirementId === Number(button.dataset.id));
+        MNT.openEditor({
+          title: `Edit ${cfg.label.replace(/s$/, "")}`,
+          resource: cfg.slug,
+          id: row.RequirementId,
+          record: row,
+          fields: [
+            { name: cfg.aIdField, label: cfg.aLabel, type: "select", valueType: "number", required: true,
+              options: refCache[cfg.aSlug].map((r) => ({ value: r[cfg.aIdField], label: r[cfg.aNameField] })) },
+            { name: "CertificationId", label: "Certification", type: "select", valueType: "number", required: true,
+              options: refCache.certifications.map((c) => ({ value: c.CertificationId, label: c.CertificationName })) },
+          ],
+          onSaved(updated) { Object.assign(row, updated); renderReference(); },
+        });
       })
     );
     addBtn.hidden = !canW;

@@ -158,6 +158,10 @@ body.mnt-body {
 .mnt-chip-warning { background: rgba(242, 106, 33, 0.14); color: var(--brand-orange); }
 .mnt-chip-bad { background: rgba(239, 68, 68, 0.14); color: #c8362f; }
 .mnt-chip-neutral { background: #eceae4; color: var(--auth-muted); }
+.mnt-chip-edit {
+  border: 0; background: none; color: inherit; font: inherit; font-size: 0.7rem;
+  padding: 0 0 0 0.25rem; text-decoration: underline; cursor: pointer;
+}
 
 /* --- List rows (predictive alerts) --- */
 .mnt-row-list { display: flex; flex-direction: column; }
@@ -191,6 +195,8 @@ body.mnt-body {
 .mnt-table tbody tr { cursor: default; }
 .mnt-table tbody tr.mnt-clickable { cursor: pointer; }
 .mnt-table tbody tr.mnt-clickable:hover { background: #f7f6f2; }
+.mnt-actions-cell { text-align: right !important; width: 1%; }
+.mnt-actions-cell .mnt-btn { vertical-align: middle; }
 
 /* --- Empty / loading / error states --- */
 .mnt-state { text-align: center; padding: 2.5rem 1rem; color: var(--auth-muted); font-size: 0.9rem; }
@@ -308,6 +314,8 @@ body.mnt-body {
 }
 .mnt-modal-error[hidden] { display: none; }
 .mnt-modal-actions { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 0.25rem; }
+.mnt-editor-check { display: flex; align-items: center; gap: 0.55rem; font-size: 0.88rem; }
+.mnt-editor-check input { width: auto; margin: 0; }
 
 /* --- Activities (job-detail) --- */
 .mnt-activity { padding: 0.8rem 0; border-bottom: 1px solid var(--card-border); }
@@ -320,7 +328,15 @@ body.mnt-body {
 .mnt-section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem; }
 .mnt-section-head h2 { margin: 0; font-size: 1.02rem; }
 
+/* --- Self-service profile ------------------------------------------------ */
+.profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+.profile-grid .mnt-card { min-width: 0; }
+.profile-section-note { color: var(--auth-muted); font-size: 0.84rem; line-height: 1.45; margin: 0.35rem 0 1.1rem; }
+.profile-password-hint { margin: -0.35rem 0 1rem; }
+.mnt-card input[readonly] { background: #f3f2ed; color: var(--auth-muted); cursor: not-allowed; }
+
 @media (max-width: 640px) {
+  .profile-grid { grid-template-columns: 1fr; gap: 0; }
   .mnt-row { flex-wrap: wrap; }
   .mnt-row-actions { width: 100%; justify-content: flex-start; margin-top: 0.5rem; }
 }

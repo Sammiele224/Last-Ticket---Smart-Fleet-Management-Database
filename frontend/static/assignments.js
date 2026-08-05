@@ -21,6 +21,7 @@ let lookups = null;
 let scoresByDriver = new Map();
 let searchTerm = "";
 let activeTab = "all"; // all | active | completed
+let canWriteAssignments = false;
 
 async function load() {
   if (!API.requireAuth()) return;
@@ -45,10 +46,11 @@ async function load() {
       }
     }
 
+    canWriteAssignments = canWrite;
     document.getElementById("new-assignment-card").hidden = !canWrite;
     if (canWrite) wireNewAssignmentForm();
   } catch (err) {
-    document.getElementById("rows").innerHTML = `<tr><td colspan="5" class="mnt-state mnt-state-error">Couldn't load assignments: ${UI.escapeHtml(err.message)}</td></tr>`;
+    document.getElementById("rows").innerHTML = `<tr><td colspan="6" class="mnt-state mnt-state-error">Couldn't load assignments: ${UI.escapeHtml(err.message)}</td></tr>`;
     return;
   }
 
@@ -105,7 +107,7 @@ function render() {
 
   const body = document.getElementById("rows");
   if (rows.length === 0) {
-    body.innerHTML = `<tr><td colspan="5" class="mnt-state">No ${activeTab === "all" ? "" : activeTab + " "}assignments match.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="6" class="mnt-state">No ${activeTab === "all" ? "" : activeTab + " "}assignments match.</td></tr>`;
     return;
   }
   body.innerHTML = [...rows]
@@ -121,9 +123,45 @@ function render() {
           <td>${MNT.formatDateTime(a.StartDatetime)}</td>
           <td>${a.EndDatetime ? MNT.formatDateTime(a.EndDatetime) : "–"}</td>
           <td><span class="mnt-chip ${active ? "mnt-chip-ok" : "mnt-chip-neutral"}">${active ? "Active" : "Completed"}</span></td>
+          <td class="mnt-actions-cell">${canWriteAssignments ? `<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-assignment" data-id="${a.AssignmentId}">Edit</button>` : ""}</td>
         </tr>`;
     })
     .join("");
+  body.querySelectorAll(".edit-assignment").forEach((button) => {
+    button.addEventListener("click", () => {
+      const assignment = assignments.find((a) => a.AssignmentId === Number(button.dataset.id));
+      if (assignment) editAssignment(assignment);
+    });
+  });
+}
+
+function editAssignment(assignment) {
+  const started = new Date(assignment.StartDatetime.replace(" ", "T")) <= new Date();
+  const lockedHint = started ? "Started assignments keep their original vehicle, driver, and start time." : "";
+  const vehicleOptions = assignableVehicles();
+  const currentVehicle = lookups.vehicles.byId[assignment.VehicleId];
+  if (currentVehicle && !vehicleOptions.some((vehicle) => vehicle.VehicleId === currentVehicle.VehicleId)) {
+    vehicleOptions.unshift(currentVehicle);
+  }
+  MNT.openEditor({
+    title: "Edit assignment",
+    subtitle: started ? "Only the return time can be corrected after an assignment starts." : "Reschedule this booking.",
+    resource: "vehicle-assignments",
+    id: assignment.AssignmentId,
+    record: assignment,
+    fields: [
+      { name: "VehicleId", label: "Vehicle", type: "select", valueType: "number", required: true, disabled: started, hint: lockedHint,
+        options: vehicleOptions.map((v) => ({ value: v.VehicleId, label: `${v.RegistrationNumber} · ${v.Status}` })) },
+      { name: "DriverId", label: "Driver", type: "select", valueType: "number", required: true, disabled: started,
+        options: lookups.drivers.rows.map((d) => ({ value: d.DriverId, label: `${d.FullName} · ${d.DriverCode}` })) },
+      { name: "StartDatetime", label: "Start", type: "datetime-local", required: true, disabled: started },
+      { name: "EndDatetime", label: "End", type: "datetime-local", required: true },
+    ],
+    onSaved(updated) {
+      Object.assign(assignment, updated);
+      render();
+    },
+  });
 }
 
 function localDatetimeValue(date) {

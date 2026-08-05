@@ -9,6 +9,8 @@ let lookups = null;
 let searchTerm = "";
 let eventTypeFilter = "";
 let severityFilter = "";
+let canWriteEvents = false;
+let currentUser = null;
 
 const SEVERITY_CHIP = {
   Low: "mnt-chip-ok",
@@ -20,6 +22,7 @@ const SEVERITY_CHIP = {
 async function load() {
   if (!API.requireAuth()) return;
   await SiteHeader.mount({ active: "safety-events" });
+  currentUser = API.currentUser();
 
   try {
     const [eventRows, drivers, vehicles, depots, eventTypes, severities, canWrite] = await Promise.all([
@@ -37,10 +40,11 @@ async function load() {
     populateFilter("filter-event-type", eventTypes.rows, "EventTypeId", "EventTypeName");
     populateFilter("filter-severity", severities.rows, "SeverityId", "SeverityName");
 
+    canWriteEvents = canWrite;
     document.getElementById("new-event-btn").hidden = !canWrite;
     if (canWrite) wireNewEventModal();
   } catch (err) {
-    document.getElementById("rows").innerHTML = `<tr><td colspan="7" class="mnt-state mnt-state-error">Couldn't load safety events: ${UI.escapeHtml(err.message)}</td></tr>`;
+    document.getElementById("rows").innerHTML = `<tr><td colspan="8" class="mnt-state mnt-state-error">Couldn't load safety events: ${UI.escapeHtml(err.message)}</td></tr>`;
     return;
   }
 
@@ -85,7 +89,7 @@ function render() {
 
   const body = document.getElementById("rows");
   if (rows.length === 0) {
-    body.innerHTML = `<tr><td colspan="7" class="mnt-state">No safety events match.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="8" class="mnt-state">No safety events match.</td></tr>`;
     return;
   }
   body.innerHTML = [...rows]
@@ -106,9 +110,45 @@ function render() {
           <td><span class="mnt-chip ${chipCls}">${UI.escapeHtml(severity?.SeverityName || `#${e.SeverityId}`)}</span></td>
           <td>${MNT.formatDateTime(e.EventTimestamp)}</td>
           <td>${Number(e.Odometer).toLocaleString()} km</td>
+          <td class="mnt-actions-cell">${canWriteEvents ? `<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-event" data-id="${e.SafetyEventId}">Edit</button>` : ""}</td>
         </tr>`;
     })
     .join("");
+  body.querySelectorAll(".edit-event").forEach((button) => {
+    button.addEventListener("click", () => {
+      const safetyEvent = events.find((e) => e.SafetyEventId === Number(button.dataset.id));
+      if (safetyEvent) editEvent(safetyEvent);
+    });
+  });
+}
+
+function editEvent(safetyEvent) {
+  const depotLocked = currentUser?.role === "Depot Manager";
+  MNT.openEditor({
+    title: "Edit safety event",
+    subtitle: depotLocked ? "Depot scope is fixed by your role." : `Event #${safetyEvent.SafetyEventId}`,
+    resource: "safety-events",
+    id: safetyEvent.SafetyEventId,
+    record: safetyEvent,
+    fields: [
+      { name: "DriverId", label: "Driver", type: "select", valueType: "number", required: true,
+        options: lookups.drivers.rows.map((d) => ({ value: d.DriverId, label: `${d.FullName} · ${d.DriverCode}` })) },
+      { name: "VehicleId", label: "Vehicle", type: "select", valueType: "number", required: true,
+        options: lookups.vehicles.rows.map((v) => ({ value: v.VehicleId, label: v.RegistrationNumber })) },
+      { name: "DepotId", label: "Depot", type: "select", valueType: "number", required: true, disabled: depotLocked,
+        options: lookups.depots.rows.map((d) => ({ value: d.DepotId, label: d.DepotName })) },
+      { name: "EventTypeId", label: "Event type", type: "select", valueType: "number", required: true,
+        options: lookups.eventTypes.rows.map((t) => ({ value: t.EventTypeId, label: t.EventTypeName })) },
+      { name: "SeverityId", label: "Severity", type: "select", valueType: "number", required: true,
+        options: lookups.severities.rows.map((s) => ({ value: s.SeverityId, label: s.SeverityName })) },
+      { name: "EventTimestamp", label: "Timestamp", type: "datetime-local", required: true },
+      { name: "Odometer", label: "Odometer (km)", type: "number", min: 0, nullable: true },
+    ],
+    onSaved(updated) {
+      Object.assign(safetyEvent, updated);
+      render();
+    },
+  });
 }
 
 function wireToolbar() {

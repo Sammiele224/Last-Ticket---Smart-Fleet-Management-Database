@@ -22,6 +22,11 @@ const API = (() => {
     }
   };
 
+  const saveCurrentUser = (user) => {
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+    return user;
+  };
+
   function logout() {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
@@ -51,7 +56,7 @@ const API = (() => {
     }
     const data = await res.json();
     localStorage.setItem(TOKEN_KEY, data.access_token);
-    localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+    saveCurrentUser(data.user);
     return data.user;
   }
 
@@ -91,7 +96,7 @@ const API = (() => {
   const put = (path, body) => request(path, { method: "PUT", body });
   const del = (path) => request(path, { method: "DELETE" });
 
-  return { token, currentUser, login, logout, requireAuth, request, get, post, put, del, HOME_PAGE };
+  return { token, currentUser, saveCurrentUser, login, logout, requireAuth, request, get, post, put, del, HOME_PAGE };
 })();
 
 window.API = API;

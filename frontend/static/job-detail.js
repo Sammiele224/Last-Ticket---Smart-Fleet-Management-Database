@@ -90,9 +90,38 @@ function renderHeader() {
       </div>
       <div style="display:flex;align-items:center;gap:0.75rem;">
         <span class="mnt-chip ${status.cls}">${status.label}</span>
+        <button type="button" class="mnt-btn mnt-btn-outline" id="edit-job-btn" ${!perms.jobs ? "hidden" : ""}>Edit</button>
         <button type="button" class="mnt-btn mnt-btn-danger" id="close-job-btn" ${job.ClosedDate || !perms.jobs ? "hidden" : ""}>Close Job</button>
       </div>
     </div>`;
+  document.getElementById("edit-job-btn")?.addEventListener("click", editJob);
+  document.getElementById("close-job-btn")?.addEventListener("click", openCloseJob);
+}
+
+function editJob() {
+  const workshopLocked = API.currentUser()?.role === "Workshop Manager";
+  MNT.openEditor({
+    title: "Edit maintenance job",
+    subtitle: workshopLocked ? "Workshop scope is fixed by your role." : `Job #${job.JobId}`,
+    resource: "maintenance-jobs",
+    id: job.JobId,
+    record: job,
+    fields: [
+      { name: "VehicleId", label: "Vehicle", type: "select", valueType: "number", required: true,
+        options: lookups.vehicles.rows.map((v) => ({ value: v.VehicleId, label: v.RegistrationNumber })) },
+      { name: "WorkshopId", label: "Workshop", type: "select", valueType: "number", required: true, disabled: workshopLocked,
+        options: lookups.workshops.rows.map((w) => ({ value: w.WorkshopId, label: w.WorkshopName })) },
+      { name: "OpenedDate", label: "Opened", type: "datetime-local", required: true },
+      { name: "ClosedDate", label: "Closed", type: "datetime-local", nullable: true },
+      { name: "DowntimeHours", label: "Downtime (hours)", type: "number", min: 0, step: 0.5, nullable: true },
+      { name: "TotalCost", label: "Total cost (₫)", type: "number", min: 0, step: 1000, nullable: true },
+    ],
+    async onSaved(updated) {
+      job = updated;
+      renderHeader();
+      await renderStats();
+    },
+  });
 }
 
 async function renderStats() {
@@ -157,7 +186,10 @@ function mechanicNames(activityId) {
     .filter((a) => a.ActivityId === activityId)
     .map((a) => {
       const m = lookups.mechanics.byId[a.MechanicId];
-      return `${m ? UI.escapeHtml(m.FullName) : `Mechanic #${a.MechanicId}`} (${Number(a.LabourHours).toFixed(1)} hrs)`;
+      const name = `${m ? UI.escapeHtml(m.FullName) : `Mechanic #${a.MechanicId}`} (${Number(a.LabourHours).toFixed(1)} hrs)`;
+      return perms.assignments
+        ? `<span>${name} <button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-activity-assignment" data-id="${a.AssignmentId}">Edit</button></span>`
+        : name;
     });
 }
 
@@ -189,12 +221,70 @@ function renderActivities() {
               <div class="mnt-activity-meta">${names.length ? names.join(", ") : "Unassigned"}</div>
               ${a.DiagnosticResult ? `<div class="mnt-activity-meta">${UI.escapeHtml(a.DiagnosticResult)}</div>` : ""}
             </div>
-            ${diagChip}
+            <div class="mnt-row-actions">
+              ${diagChip}
+              ${perms.activities ? `<button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm edit-activity" data-id="${a.ActivityId}">Edit</button>` : ""}
+            </div>
           </div>
           ${flags ? `<div class="mnt-activity-flags">${flags}</div>` : ""}
         </div>`;
     })
     .join("");
+  list.querySelectorAll(".edit-activity").forEach((button) => {
+    button.addEventListener("click", () => {
+      const activity = activities.find((a) => a.ActivityId === Number(button.dataset.id));
+      if (activity) editActivity(activity);
+    });
+  });
+  list.querySelectorAll(".edit-activity-assignment").forEach((button) => {
+    button.addEventListener("click", () => {
+      const assignment = assignments.find((a) => a.AssignmentId === Number(button.dataset.id));
+      if (assignment) editActivityAssignment(assignment);
+    });
+  });
+}
+
+function editActivity(activity) {
+  MNT.openEditor({
+    title: "Edit maintenance activity",
+    subtitle: `Activity #${activity.ActivityId}`,
+    resource: "maintenance-activities",
+    id: activity.ActivityId,
+    record: activity,
+    fields: [
+      { name: "ActivityTypeId", label: "Activity type", type: "select", valueType: "number", required: true,
+        options: lookups.activityTypes.rows.map((t) => ({ value: t.ActivityTypeId, label: t.ActivityTypeName })) },
+      { name: "DiagnosticResult", label: "Diagnostic result", type: "textarea", nullable: true },
+      { name: "RepeatFault", label: "Repeat fault", type: "checkbox", checkboxLabel: "This is a repeat fault" },
+      { name: "WarrantyClaim", label: "Warranty claim", type: "checkbox", checkboxLabel: "This work is a warranty claim" },
+    ],
+    onSaved(updated) {
+      Object.assign(activity, updated);
+      renderCertBanner();
+      renderActivities();
+    },
+  });
+}
+
+function editActivityAssignment(assignment) {
+  const workshopMechanics = lookups.mechanics.rows.filter((m) => m.WorkshopId === job.WorkshopId);
+  MNT.openEditor({
+    title: "Edit mechanic assignment",
+    subtitle: `Activity assignment #${assignment.AssignmentId}`,
+    resource: "activity-assignments",
+    id: assignment.AssignmentId,
+    record: assignment,
+    fields: [
+      { name: "MechanicId", label: "Mechanic", type: "select", valueType: "number", required: true,
+        hint: "The backend verifies that the mechanic holds every required certification.",
+        options: workshopMechanics.map((m) => ({ value: m.MechanicId, label: `${m.FullName} · ${m.MechanicCode}` })) },
+      { name: "LabourHours", label: "Labour hours", type: "number", min: 0.25, step: 0.25, required: true },
+    ],
+    onSaved(updated) {
+      Object.assign(assignment, updated);
+      renderActivities();
+    },
+  });
 }
 
 // --- Add activity ----------------------------------------------------------
@@ -326,15 +416,8 @@ function wireAddActivity() {
 
 // --- Close job ---------------------------------------------------------
 function wireCloseJob() {
-  if (!perms.jobs || job.ClosedDate) return;
+  if (!perms.jobs) return;
   const modal = document.getElementById("close-job-modal");
-
-  document.getElementById("close-job-btn")?.addEventListener("click", () => {
-    document.getElementById("close-downtime").value = Math.floor(MNT.hoursSince(job.OpenedDate));
-    document.getElementById("close-cost").value = job.TotalCost ?? "";
-    document.getElementById("close-job-error").hidden = true;
-    MNT.openModal(modal);
-  });
   document.getElementById("close-job-cancel").addEventListener("click", () => MNT.closeModal(modal));
 
   document.getElementById("close-job-form").addEventListener("submit", async (e) => {
@@ -371,6 +454,14 @@ function wireCloseJob() {
       submitBtn.disabled = false;
     }
   });
+}
+
+function openCloseJob() {
+  const modal = document.getElementById("close-job-modal");
+  document.getElementById("close-downtime").value = Math.floor(MNT.hoursSince(job.OpenedDate));
+  document.getElementById("close-cost").value = job.TotalCost ?? "";
+  document.getElementById("close-job-error").hidden = true;
+  MNT.openModal(modal);
 }
 
 load();
