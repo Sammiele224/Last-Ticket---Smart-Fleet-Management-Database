@@ -7,6 +7,7 @@ let currentUser = null;
 let depotFilterId = null;
 let activeTab = "all";
 let searchTerm = "";
+let canWriteVehicles = false;
 
 async function load() {
   if (!API.requireAuth()) return;
@@ -27,10 +28,11 @@ async function load() {
     vehicles = vehicleRows;
     lookups = { depots, categories };
 
+    canWriteVehicles = canWrite;
     document.getElementById("new-vehicle-btn").hidden = !canWrite;
     if (canWrite) wireNewVehicleModal();
   } catch (err) {
-    document.getElementById("rows").innerHTML = `<tr><td colspan="6" class="mnt-state mnt-state-error">Couldn't load vehicles: ${UI.escapeHtml(err.message)}</td></tr>`;
+    document.getElementById("rows").innerHTML = `<tr><td colspan="7" class="mnt-state mnt-state-error">Couldn't load vehicles: ${UI.escapeHtml(err.message)}</td></tr>`;
     return;
   }
 
@@ -43,11 +45,35 @@ const STATUS_CHIP = {
   Available: "mnt-chip-ok",
   "In Use": "mnt-chip-warning",
   Maintenance: "mnt-chip-bad",
+  "Awaiting Inspection": "mnt-chip-caution",
+  Retired: "mnt-chip-neutral",
 };
+
+// Mirrors the VehicleServiceStatus view (db/init/05_service_schedule.sql):
+// a service is due on whichever comes first, distance or time. Computed here
+// rather than fetched because both inputs are already on the page.
+const SERVICE_SOON_DAYS = 30;
+const SERVICE_SOON_KM = 2000;
+
+function serviceStateOf(v) {
+  if (v.Status === "Retired") return { label: "–", cls: "mnt-chip-neutral", rank: 3 };
+  const cat = lookups.categories.byId[v.CategoryId];
+  if (!cat || !v.LastServiceDate) return { label: "Unknown", cls: "mnt-chip-neutral", rank: 2 };
+  const due = new Date(v.LastServiceDate);
+  due.setDate(due.getDate() + Number(cat.ServiceIntervalDays || 365));
+  const days = Math.floor((due - new Date()) / 86_400_000);
+  const km = Number(v.LastServiceOdometer || 0) + Number(cat.ServiceIntervalKm || 20000) - Number(v.Odometer);
+  if (days < 0 || km <= 0) return { label: "Overdue", cls: "mnt-chip-bad", rank: 0 };
+  if (days < SERVICE_SOON_DAYS || km <= SERVICE_SOON_KM) {
+    return { label: `Due in ${days}d`, cls: "mnt-chip-caution", rank: 1 };
+  }
+  return { label: "OK", cls: "mnt-chip-ok", rank: 2 };
+}
 
 function visibleVehicles() {
   let rows = depotFilterId != null ? vehicles.filter((v) => v.DepotId === depotFilterId) : vehicles;
-  if (activeTab !== "all") rows = rows.filter((v) => v.Status === activeTab);
+  if (activeTab === "service-due") rows = rows.filter((v) => serviceStateOf(v).label === "Overdue");
+  else if (activeTab !== "all") rows = rows.filter((v) => v.Status === activeTab);
   const term = searchTerm.trim().toLowerCase();
   if (term) {
     rows = rows.filter(
@@ -65,11 +91,12 @@ function render() {
   const scoped = depotFilterId != null ? vehicles.filter((v) => v.DepotId === depotFilterId) : vehicles;
   const inUse = scoped.filter((v) => v.Status === "In Use").length;
   const depotName = depotFilterId != null ? lookups.depots.byId[depotFilterId]?.DepotName : null;
-  document.getElementById("subtitle").textContent = `${depotName || "All depots"} · ${scoped.length} vehicles · ${inUse} in use`;
+  const overdue = scoped.filter((v) => serviceStateOf(v).label === "Overdue").length;
+  document.getElementById("subtitle").textContent = `${depotName || "All depots"} · ${scoped.length} vehicles · ${inUse} in use · ${overdue} service overdue`;
 
   const body = document.getElementById("rows");
   if (rows.length === 0) {
-    body.innerHTML = `<tr><td colspan="6" class="mnt-state">No vehicles match.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="7" class="mnt-state">No vehicles match.</td></tr>`;
     return;
   }
   body.innerHTML = rows
@@ -77,6 +104,7 @@ function render() {
       const category = lookups.categories.byId[v.CategoryId];
       const depot = lookups.depots.byId[v.DepotId];
       const chipCls = STATUS_CHIP[v.Status] || "mnt-chip-neutral";
+      const svc = serviceStateOf(v);
       return `
         <tr class="mnt-clickable" data-vehicle-id="${v.VehicleId}">
           <td>${UI.escapeHtml(v.RegistrationNumber)}</td>
@@ -84,6 +112,7 @@ function render() {
           <td>${UI.escapeHtml([v.Manufacturer, v.Model].filter(Boolean).join(" ") || "–")}</td>
           <td>${Number(v.Odometer).toLocaleString()} km</td>
           <td><span class="mnt-chip ${chipCls}">${UI.escapeHtml(v.Status)}</span></td>
+          <td><span class="mnt-chip ${svc.cls}">${UI.escapeHtml(svc.label)}</span></td>
           <td>${UI.escapeHtml(depot?.DepotName || `#${v.DepotId}`)}</td>
         </tr>`;
     })
@@ -168,6 +197,7 @@ function openVehicleDetail(vehicleId) {
   if (!vehicle) return;
   const category = lookups.categories.byId[vehicle.CategoryId];
   const depot = lookups.depots.byId[vehicle.DepotId];
+  const svc = serviceStateOf(vehicle);
 
   document.getElementById("detail-registration").textContent = vehicle.RegistrationNumber;
   document.getElementById("detail-sub").textContent = `${category?.CategoryName || `Category #${vehicle.CategoryId}`} · ${depot?.DepotName || `Depot #${vehicle.DepotId}`}`;
@@ -177,7 +207,29 @@ function openVehicleDetail(vehicleId) {
     <div class="mnt-activity"><div class="mnt-activity-top"><span>Manufacture year</span><span>${vehicle.ManufactureYear ?? "–"}</span></div></div>
     <div class="mnt-activity"><div class="mnt-activity-top"><span>Odometer</span><span>${Number(vehicle.Odometer).toLocaleString()} km</span></div></div>
     <div class="mnt-activity"><div class="mnt-activity-top"><span>Status</span><span><span class="mnt-chip ${STATUS_CHIP[vehicle.Status] || "mnt-chip-neutral"}">${UI.escapeHtml(vehicle.Status)}</span></span></div></div>
+    <div class="mnt-activity"><div class="mnt-activity-top"><span>Last serviced</span><span>${vehicle.LastServiceDate ? `${MNT.formatDate(vehicle.LastServiceDate)} at ${Number(vehicle.LastServiceOdometer || 0).toLocaleString()} km` : "–"}</span></div></div>
+    <div class="mnt-activity"><div class="mnt-activity-top"><span>Service</span><span><span class="mnt-chip ${svc.cls}">${UI.escapeHtml(svc.label)}</span></span></div></div>
     <div class="mnt-activity"><div class="mnt-activity-top"><span>In fleet since</span><span>${MNT.formatDate(vehicle.CreatedAt)}</span></div></div>`;
+
+  // Retiring is a status change, never a delete: the vehicle's jobs, incidents
+  // and assignments are history that has to stay readable.
+  const retireBtn = document.getElementById("vehicle-retire-btn");
+  retireBtn.hidden = !canWriteVehicles || vehicle.Status === "Retired";
+  retireBtn.onclick = async () => {
+    if (!confirm(`Retire ${vehicle.RegistrationNumber}? It stays in the records but can no longer be assigned.`)) return;
+    retireBtn.disabled = true;
+    try {
+      const updated = await API.put(`/api/vehicles/${vehicle.VehicleId}`, { Status: "Retired" });
+      Object.assign(vehicle, updated);
+      MNT.closeModal(document.getElementById("vehicle-detail-modal"));
+      MNT.toast(`${vehicle.RegistrationNumber} retired.`);
+      render();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      retireBtn.disabled = false;
+    }
+  };
 
   MNT.openModal(document.getElementById("vehicle-detail-modal"));
 }

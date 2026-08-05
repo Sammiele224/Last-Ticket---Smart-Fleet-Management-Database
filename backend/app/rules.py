@@ -33,7 +33,11 @@ from sqlalchemy import text
 # A vehicle in one of these states is off the road. 'Maintenance' is what the
 # seed data and the Vehicles page use; the two longer spellings are accepted
 # because the brief names them and Vehicle.Status has no enforced domain.
-UNASSIGNABLE_VEHICLE_STATUS = {"Maintenance", "Under Maintenance", "Out of Service"}
+UNASSIGNABLE_VEHICLE_STATUS = {
+    "Maintenance", "Under Maintenance", "Out of Service",
+    "Awaiting Inspection",   # off the road until it passes
+    "Retired",               # permanently out of the fleet
+}
 
 BLOCK_SCORE_THRESHOLD = Decimal("50")     # <= this: no new vehicle assignments
 COACHING_SCORE_THRESHOLD = Decimal("75")  # <= this: coaching session required
@@ -98,7 +102,12 @@ def validate_vehicle_assignment(conn, data: dict, existing: dict | None) -> None
     end = parse_datetime(row.get("EndDatetime"), "EndDatetime")
     if start is None:
         _fail("A start date and time is required")
-    if end is not None and end <= start:
+    # Every assignment is closed-ended (VehicleAssignment.EndDatetime is NOT
+    # NULL). An open-ended booking would occupy the vehicle forever and make it
+    # impossible to schedule again — see the overlap check below.
+    if end is None:
+        _fail("An end date and time is required — every assignment must say when the vehicle comes back")
+    if end <= start:
         _fail("The assignment must end after it starts")
 
     # Only enforced for new assignments and for edits that actually move the
@@ -120,20 +129,20 @@ def validate_vehicle_assignment(conn, data: dict, existing: dict | None) -> None
         _fail(f"{vehicle['RegistrationNumber']} is {vehicle['Status'].lower()} and cannot be assigned")
 
     # One vehicle, one driver, at any given moment. Two ranges overlap when each
-    # starts before the other ends; an open end (NULL) runs to FOREVER.
-    clash = conn.execute(text(f"""
+    # starts before the other ends. Both ends are non-null, so no COALESCE is
+    # needed — which is the point of requiring an end date.
+    clash = conn.execute(text("""
         SELECT a.AssignmentId, d.FullName, a.StartDatetime, a.EndDatetime
         FROM VehicleAssignment a JOIN Driver d ON d.DriverId = a.DriverId
         WHERE a.VehicleId = :v
           AND (:self_id IS NULL OR a.AssignmentId <> :self_id)
-          AND :new_start < COALESCE(a.EndDatetime, '{FOREVER}')
-          AND COALESCE(:new_end, '{FOREVER}') > a.StartDatetime
+          AND :new_start < a.EndDatetime
+          AND :new_end > a.StartDatetime
         LIMIT 1
     """), {"v": vehicle_id, "self_id": assignment_id, "new_start": start, "new_end": end}).mappings().first()
     if clash:
-        until = clash["EndDatetime"].strftime("%Y-%m-%d %H:%M") if clash["EndDatetime"] else "ongoing"
         _fail(f"{vehicle['RegistrationNumber']} is already assigned to {clash['FullName']} "
-              f"({clash['StartDatetime']:%Y-%m-%d %H:%M} → {until})")
+              f"({clash['StartDatetime']:%Y-%m-%d %H:%M} → {clash['EndDatetime']:%Y-%m-%d %H:%M})")
 
     driver = conn.execute(text("""
         SELECT FullName, OperationalStatus, EmploymentStatus FROM Driver WHERE DriverId = :d

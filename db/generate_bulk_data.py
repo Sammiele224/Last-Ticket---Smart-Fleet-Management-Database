@@ -345,15 +345,38 @@ emit("DriverSafetyScoreDetail", ["DetailId", "ScoreId", "SeverityId", "RuleId", 
 # --------------------------------------------------------------------------
 # Assignments, alerts, jobs, activities
 # --------------------------------------------------------------------------
+# Every assignment is closed-ended: VehicleAssignment.EndDatetime is NOT NULL.
+# "Active" therefore means the window straddles now, not "end is missing".
+#
+# No vehicle is double-booked, because that is what the application enforces on
+# every write — seed data that broke the rule would make the app look wrong the
+# first time anyone looked closely.
+NOW = datetime(TODAY.year, TODAY.month, TODAY.day, 12, 0)
+booked: dict[int, list] = {}
+
+
+def free(vehicle_id, start, end):
+    return all(end <= s or start >= e for s, e in booked.get(vehicle_id, []))
+
+
 va = []
 for n in range(TARGET_MAIN - SEED["VehicleAssignment"]):
     aid = SEED["VehicleAssignment"] + 1 + n
-    start = dt(days_ago(1, 700))
-    ongoing = R.random() < 0.18
-    va.append((aid, R.randint(1, TARGET_MAIN), R.randint(1, TARGET_MAIN), start,
-               None if ongoing else start + timedelta(hours=R.randrange(4, 60))))
+    for _ in range(60):                      # retry until the slot is free
+        if R.random() < 0.16:                # currently running
+            start = NOW - timedelta(hours=R.randrange(2, 96))
+            end = NOW + timedelta(hours=R.randrange(2, 120))
+        else:                                # finished some time ago
+            start = dt(days_ago(4, 700))
+            end = start + timedelta(hours=R.randrange(4, 60))
+        veh = R.randint(1, TARGET_MAIN)
+        if free(veh, start, end):
+            break
+    booked.setdefault(veh, []).append((start, end))
+    va.append((aid, veh, R.randint(1, TARGET_MAIN), start, end))
 emit("VehicleAssignment", ["AssignmentId", "VehicleId", "DriverId", "StartDatetime",
-                           "EndDatetime"], va)
+                           "EndDatetime"], va,
+     "every row closed-ended; no vehicle double-booked")
 
 pa = []
 for n in range(TARGET_MAIN - SEED["PredictiveAlert"]):

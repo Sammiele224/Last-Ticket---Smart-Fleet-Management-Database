@@ -324,3 +324,25 @@ body.mnt-body {
   .mnt-row { flex-wrap: wrap; }
   .mnt-row-actions { width: 100%; justify-content: flex-start; margin-top: 0.5rem; }
 }
+
+/* --- New assignment form (assignments.html) ------------------------------
+   Deliberately plain: the form reuses .mnt-field-row/.mnt-field like every
+   other form on the site. The only additions are the duration shortcuts and
+   the read-back line. Vehicle/driver are <input list=…> comboboxes, so the
+   search lives inside the field and needs no styling of its own. */
+.asg-durations { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.45rem; }
+.asg-durations .mnt-pill {
+  padding: 0.3rem 0.6rem; font-size: 0.78rem;
+  background: #eceae4; color: var(--auth-muted);
+}
+.asg-durations .mnt-pill:hover { background: #e2e0d8; color: var(--auth-text); }
+/* Plain-language read-back of the row about to be written. */
+.asg-summary {
+  background: var(--page-bg); border: 1px solid var(--card-border);
+  border-radius: 8px; padding: 0.7rem 0.85rem; margin-bottom: 1rem;
+  font-size: 0.87rem; color: var(--auth-text); line-height: 1.5;
+}
+.asg-summary:empty { display: none; }
+.asg-summary strong { font-weight: 700; }
+.asg-summary .asg-dur { color: var(--auth-muted); }
+.asg-summary.asg-bad { border-color: rgba(239,68,68,0.35); background: rgba(239,68,68,0.07); }

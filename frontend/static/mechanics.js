@@ -17,6 +17,7 @@ const RECENT_DAYS = 7;
 let currentUser = null;
 let workshopFilterId = null;
 let searchTerm = "";
+let activeTab = "all"; // all | active | inactive | busy
 let mechanics = [];
 let lookups = null;
 let jobs = [];
@@ -60,6 +61,14 @@ async function load() {
     searchTerm = e.target.value;
     render();
   });
+  document.querySelectorAll("#tabs .mnt-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#tabs .mnt-pill").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeTab = btn.dataset.tab;
+      render();
+    });
+  });
   render();
 }
 
@@ -90,6 +99,11 @@ function loadFor(mechanicId) {
 function visibleMechanics() {
   let rows = mechanics;
   if (workshopFilterId != null) rows = rows.filter((m) => m.WorkshopId === workshopFilterId);
+  if (activeTab === "active") rows = rows.filter((m) => m.EmploymentStatus === "Active");
+  if (activeTab === "inactive") rows = rows.filter((m) => m.EmploymentStatus !== "Active");
+  // "Has open work" is the one a workshop manager actually reaches for: who is
+  // already on a job that has not been closed.
+  if (activeTab === "busy") rows = rows.filter((m) => loadFor(m.MechanicId).openActivities > 0);
   const term = searchTerm.trim().toLowerCase();
   if (term) rows = rows.filter((m) => m.FullName.toLowerCase().includes(term));
   return rows;

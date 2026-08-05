@@ -255,8 +255,10 @@ INSERT INTO VehicleAssignment (VehicleId, DriverId, StartDatetime, EndDatetime) 
   (1, 1, '2025-01-05 09:00:00', '2025-01-05 18:00:00'),
   (4, 4, '2025-11-10 08:00:00', '2025-11-10 17:00:00'),
   (6, 6, '2026-07-21 06:00:00', '2026-07-21 15:00:00'),
-  (1, 1, '2026-07-20 08:00:00', NULL),  -- ongoing
-  (2, 2, '2026-07-22 07:30:00', NULL);  -- ongoing
+  -- Long-running placements, still active today (EndDatetime is NOT NULL, so
+  -- "active" means the window straddles now — never a missing end date).
+  (1, 1, '2026-07-20 08:00:00', '2026-12-31 17:00:00'),
+  (2, 2, '2026-07-22 07:30:00', '2026-12-31 17:00:00');
 
 -- ---------------------------------------------------------------------------
 -- Predictive alerts, maintenance jobs, activities & assignments

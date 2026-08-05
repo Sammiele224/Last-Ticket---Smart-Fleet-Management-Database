@@ -10,6 +10,7 @@ let certifications = [];
 let trainingSessions = [];
 let lookups = null;
 let searchTerm = "";
+let activeTab = "all"; // all | valid | expiring | expired
 
 async function load() {
   if (!API.requireAuth()) return;
@@ -38,6 +39,14 @@ async function load() {
     searchTerm = e.target.value;
     renderCertifications();
   });
+  document.querySelectorAll("#tabs .mnt-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#tabs .mnt-pill").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeTab = btn.dataset.tab;
+      renderCertifications();
+    });
+  });
   renderCertifications();
   renderTraining();
 }
@@ -50,14 +59,27 @@ function statusOf(expiryDate) {
   return { label: "Valid", cls: "mnt-chip-ok" };
 }
 
+// Tabs reuse statusOf() rather than re-deriving the thresholds, so a change to
+// the "expiring soon" window moves the chips and the filter together.
 function visibleCertifications() {
+  let rows = certifications;
+  if (activeTab !== "all") {
+    const wanted = { valid: "Valid", expiring: "Expiring soon", expired: "Expired" }[activeTab];
+    rows = rows.filter((c) => statusOf(c.ExpiryDate).label === wanted);
+  }
   const term = searchTerm.trim().toLowerCase();
-  if (!term) return certifications;
-  return certifications.filter((c) => (lookups.drivers.byId[c.DriverId]?.FullName || "").toLowerCase().includes(term));
+  if (!term) return rows;
+  return rows.filter((c) => (lookups.drivers.byId[c.DriverId]?.FullName || "").toLowerCase().includes(term));
 }
 
 function renderCertifications() {
   const rows = visibleCertifications();
+  const tally = certifications.reduce((acc, c) => {
+    acc[statusOf(c.ExpiryDate).label] = (acc[statusOf(c.ExpiryDate).label] || 0) + 1;
+    return acc;
+  }, {});
+  document.getElementById("subtitle").textContent =
+    `${certifications.length} certifications · ${tally["Valid"] || 0} valid · ${tally["Expiring soon"] || 0} expiring soon · ${tally["Expired"] || 0} expired`;
   const body = document.getElementById("certRows");
   if (rows.length === 0) {
     body.innerHTML = `<tr><td colspan="5" class="mnt-state">No certifications match.</td></tr>`;
