@@ -292,6 +292,11 @@ body.mnt-body {
 .mnt-card .mnt-field-check { flex-direction: row; align-items: center; gap: 0.5rem; }
 .mnt-modal .mnt-field-check label { text-transform: none; font-weight: 500; font-size: 0.85rem; }
 .mnt-modal-note { font-size: 0.78rem; color: var(--auth-muted); margin: -0.6rem 0 1rem; }
+/* Helper line INSIDE a .mnt-field (under the control it explains) — unlike
+   .mnt-modal-note, which sits between fields and pulls itself up. */
+.mnt-modal .mnt-field-hint,
+.mnt-card .mnt-field-hint { font-size: 0.75rem; color: var(--auth-muted); margin: 0; }
+.mnt-field-hint:empty, .mnt-field-hint[hidden] { display: none; }
 .mnt-modal-error {
   background: rgba(239, 68, 68, 0.1);
   border: 1px solid rgba(239, 68, 68, 0.3);

@@ -7,6 +7,12 @@
 // for MaintenanceJob.ClosedDate.
 const BLOCK_SCORE_THRESHOLD = 50;
 
+// A vehicle in the workshop is off the road, so it never reaches the picker.
+// 'In Use' stays assignable — reassigning a vehicle is normal dispatch work.
+// Mirrors UNASSIGNABLE_VEHICLE_STATUS in backend/app/api.py, which is the
+// authority; this list only keeps the option out of the dropdown.
+const UNASSIGNABLE_VEHICLE_STATUS = new Set(["Maintenance"]);
+
 let assignments = [];
 let lookups = null;
 let scoresByDriver = new Map();
@@ -105,29 +111,70 @@ function localDatetimeValue(date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+// Earliest start a dispatcher may pick: now, to the minute. The backend applies
+// the same rule (rules.py) with a one-minute allowance for clock skew, so a form
+// submitted a few seconds after it was filled in is never rejected.
+function earliestStartValue() {
+  return localDatetimeValue(new Date());
+}
+
 function toSqlDatetime(localValue) {
   return localValue ? `${localValue.replace("T", " ")}:00` : null;
+}
+
+function assignableVehicles() {
+  return lookups.vehicles.rows.filter((v) => !UNASSIGNABLE_VEHICLE_STATUS.has(v.Status));
 }
 
 function wireNewAssignmentForm() {
   const vehicleSelect = document.getElementById("assignment-vehicle");
   const driverSelect = document.getElementById("assignment-driver");
+  const startInput = document.getElementById("assignment-start");
+  const endInput = document.getElementById("assignment-end");
   const banner = document.getElementById("assignment-blocked-banner");
   const createBtn = document.getElementById("create-assignment-btn");
 
-  vehicleSelect.innerHTML = lookups.vehicles.rows
+  const vehicles = assignableVehicles();
+  vehicleSelect.innerHTML = vehicles
     .map((v) => `<option value="${v.VehicleId}">${UI.escapeHtml(v.RegistrationNumber)} — ${UI.escapeHtml(v.Status)}</option>`)
     .join("");
+  const hiddenCount = lookups.vehicles.rows.length - vehicles.length;
+  document.getElementById("assignment-vehicle-note").textContent =
+    hiddenCount > 0 ? `${hiddenCount} vehicle${hiddenCount === 1 ? "" : "s"} in maintenance hidden` : "";
+
   driverSelect.innerHTML = lookups.drivers.rows
     .map((d) => `<option value="${d.DriverId}">${UI.escapeHtml(d.FullName)} — ${UI.escapeHtml(d.DriverCode)}</option>`)
     .join("");
 
-  document.getElementById("assignment-start").value = localDatetimeValue(new Date());
+  // Default to the next quarter hour, not this exact second: a realistic
+  // dispatch slot, and it leaves time to finish the form without the prefilled
+  // value ageing into the past before it is submitted.
+  function nextQuarterHour() {
+    const d = new Date();
+    d.setSeconds(0, 0);
+    d.setMinutes(Math.ceil((d.getMinutes() + 1) / 15) * 15);
+    return d;
+  }
+  // `min` is a snapshot, so refresh it whenever the picker is opened — a page
+  // left open overnight would otherwise still be offering yesterday.
+  const refreshMin = () => { startInput.min = earliestStartValue(); };
+  refreshMin();
+  startInput.addEventListener("focus", refreshMin);
+  startInput.value = localDatetimeValue(nextQuarterHour());
+  // End can never precede start (CHK_VehicleAssignment_EndDate), so keep the
+  // end picker's floor in step with whatever start currently says.
+  const syncEndMin = () => { endInput.min = startInput.value || startInput.min; };
+  startInput.addEventListener("change", syncEndMin);
+  syncEndMin();
 
   function checkEligibility() {
     const driverId = Number(driverSelect.value);
     const driver = lookups.drivers.byId[driverId];
-    if (driver && isBlocked(driverId)) {
+    if (vehicles.length === 0) {
+      banner.hidden = false;
+      banner.innerHTML = `⚠️ <div><strong>No vehicle is available.</strong> Every vehicle is currently in maintenance.</div>`;
+      createBtn.disabled = true;
+    } else if (driver && isBlocked(driverId)) {
       const score = scoresByDriver.get(driverId);
       banner.hidden = false;
       banner.innerHTML = `⚠️ <div><strong>${UI.escapeHtml(driver.FullName)} cannot be assigned.</strong> ${
@@ -148,21 +195,33 @@ function wireNewAssignmentForm() {
     e.preventDefault();
     const errEl = document.getElementById("new-assignment-error");
     errEl.hidden = true;
+
+    // `min` on the inputs already blocks these in a modern browser, but the
+    // check is repeated here because a stale `min` (page left open overnight)
+    // would otherwise let yesterday through.
+    const fail = (message) => {
+      errEl.textContent = message;
+      errEl.hidden = false;
+    };
+    const start = startInput.value;
+    const end = endInput.value;
+    if (!start || start < earliestStartValue()) return fail("The assignment cannot start in the past — pick the current time or later.");
+    if (end && end <= start) return fail("The assignment must end after it starts.");
+
     createBtn.disabled = true;
     try {
       const assignment = await API.post("/api/vehicle-assignments", {
         VehicleId: Number(vehicleSelect.value),
         DriverId: Number(driverSelect.value),
-        StartDatetime: toSqlDatetime(document.getElementById("assignment-start").value),
-        EndDatetime: toSqlDatetime(document.getElementById("assignment-end").value),
+        StartDatetime: toSqlDatetime(start),
+        EndDatetime: toSqlDatetime(end),
       });
       assignments.push(assignment);
-      document.getElementById("assignment-end").value = "";
+      endInput.value = "";
       MNT.toast("Assignment created.");
       render();
     } catch (err) {
-      errEl.textContent = err.message;
-      errEl.hidden = false;
+      fail(err.message);
     } finally {
       checkEligibility();
     }

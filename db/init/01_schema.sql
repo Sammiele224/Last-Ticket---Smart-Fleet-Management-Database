@@ -278,7 +278,7 @@ CREATE TABLE VehicleAssignment (
   VehicleId       INT NOT NULL,
   DriverId        INT NOT NULL,
   StartDatetime   DATETIME NOT NULL,
-  EndDatetime     DATETIME NULL,
+  EndDatetime     DATETIME NOT NULL,
   CONSTRAINT CHK_VehicleAssignment_EndDate CHECK (EndDatetime IS NULL OR EndDatetime > StartDatetime),
   CONSTRAINT FK_VehicleAssignment_Vehicle FOREIGN KEY (VehicleId) REFERENCES Vehicle(VehicleId),
   CONSTRAINT FK_VehicleAssignment_Driver FOREIGN KEY (DriverId) REFERENCES Driver(DriverId)

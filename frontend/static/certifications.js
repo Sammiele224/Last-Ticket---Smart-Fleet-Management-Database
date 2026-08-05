@@ -102,19 +102,57 @@ function renderTraining() {
     .join("");
 }
 
+// The driver list is the whole roster, so the modal's <select> gets a filter
+// box above it. Returns a redraw function the open handler calls, because
+// form.reset() empties the search box but leaves the options as they were.
+function wireDriverPicker(submitBtn) {
+  const search = document.getElementById("cert-driver-search");
+  const select = document.getElementById("cert-driver");
+  const hint = document.getElementById("cert-driver-hint");
+
+  function redraw() {
+    const term = search.value.trim().toLowerCase();
+    const matches = lookups.drivers.rows.filter(
+      (d) => !term || `${d.FullName} ${d.DriverCode}`.toLowerCase().includes(term)
+    );
+    // Re-apply the current pick if it survived the filter, so narrowing the
+    // list and clearing it again doesn't quietly switch who gets the cert.
+    const picked = select.value;
+    select.innerHTML = matches
+      .map((d) => `<option value="${d.DriverId}">${UI.escapeHtml(d.FullName)} — ${UI.escapeHtml(d.DriverCode)}</option>`)
+      .join("");
+    if (matches.some((d) => String(d.DriverId) === picked)) select.value = picked;
+    hint.hidden = matches.length > 0;
+    // An empty <select> has no value, and `required` on it is not enough:
+    // browsers cannot focus an option-less select to show the message.
+    submitBtn.disabled = matches.length === 0;
+  }
+
+  search.addEventListener("input", redraw);
+  // Enter in the search box means "done filtering", not "save" — without this
+  // the form submits and the first match silently gets the certification.
+  search.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      select.focus();
+    }
+  });
+  return redraw;
+}
+
 function wireNewCertModal() {
   const modal = document.getElementById("new-cert-modal");
   const driverSelect = document.getElementById("cert-driver");
   const certSelect = document.getElementById("cert-certification");
-  driverSelect.innerHTML = lookups.drivers.rows
-    .map((d) => `<option value="${d.DriverId}">${UI.escapeHtml(d.FullName)} — ${UI.escapeHtml(d.DriverCode)}</option>`)
-    .join("");
+  const submitBtn = document.querySelector('#new-cert-form button[type="submit"]');
+  const redrawDrivers = wireDriverPicker(submitBtn);
   certSelect.innerHTML = lookups.certTypes.rows
     .map((c) => `<option value="${c.CertificationId}">${UI.escapeHtml(c.CertificationName)}</option>`)
     .join("");
 
   document.getElementById("new-cert-btn").addEventListener("click", () => {
     document.getElementById("new-cert-form").reset();
+    redrawDrivers();
     document.getElementById("cert-issue-date").value = new Date().toISOString().slice(0, 10);
     document.getElementById("new-cert-error").hidden = true;
     MNT.openModal(modal);
@@ -124,7 +162,6 @@ function wireNewCertModal() {
   document.getElementById("new-cert-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const errEl = document.getElementById("new-cert-error");
-    const submitBtn = e.target.querySelector('button[type="submit"]');
     submitBtn.disabled = true;
     try {
       const cert = await API.post("/api/driver-certifications", {

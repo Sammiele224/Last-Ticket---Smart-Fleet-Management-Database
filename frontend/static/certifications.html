@@ -53,7 +53,9 @@
       <form id="new-cert-form">
         <div class="mnt-field">
           <label for="cert-driver">Driver</label>
+          <input id="cert-driver-search" type="search" placeholder="🔍 Search by name or driver code" autocomplete="off" />
           <select id="cert-driver" required></select>
+          <p class="mnt-field-hint" id="cert-driver-hint" hidden>No driver matches that search.</p>
         </div>
         <div class="mnt-field">
           <label for="cert-certification">Certification</label>
