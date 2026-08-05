@@ -17,6 +17,7 @@
         <h1>Mechanics &amp; Workshop Load</h1>
         <p class="mnt-subtitle" id="subtitle">Loading…</p>
       </div>
+      <button type="button" class="mnt-btn mnt-btn-primary" id="new-cert-btn" hidden>+ Add certification</button>
     </div>
 
     <div class="mnt-toolbar">
@@ -45,6 +46,40 @@
   </main>
 
   <footer><p style="text-align:center;color:var(--auth-muted);font-size:0.8rem;padding:1.5rem;">LogisticsCompanyDB · FastAPI + MySQL</p></footer>
+
+  <!-- Add certification -->
+  <div class="mnt-modal-backdrop" id="new-cert-modal" hidden>
+    <div class="mnt-modal">
+      <h3>Add certification</h3>
+      <form id="new-cert-form">
+        <div class="mnt-field">
+          <label for="cert-mechanic">Mechanic</label>
+          <input id="cert-mechanic-search" type="search" placeholder="🔍 Search by name or mechanic code" autocomplete="off" />
+          <select id="cert-mechanic" required></select>
+          <p class="mnt-field-hint" id="cert-mechanic-hint" hidden>No mechanic matches that search.</p>
+        </div>
+        <div class="mnt-field">
+          <label for="cert-certification">Certification</label>
+          <select id="cert-certification" required></select>
+        </div>
+        <div class="mnt-field-row">
+          <div class="mnt-field">
+            <label for="cert-issue-date">Issue date</label>
+            <input id="cert-issue-date" type="date" required />
+          </div>
+          <div class="mnt-field">
+            <label for="cert-expiry-date">Expiry date</label>
+            <input id="cert-expiry-date" type="date" />
+          </div>
+        </div>
+        <div class="mnt-modal-error" id="new-cert-error" hidden></div>
+        <div class="mnt-modal-actions">
+          <button type="button" class="mnt-btn mnt-btn-outline" id="new-cert-cancel">Cancel</button>
+          <button type="submit" class="mnt-btn mnt-btn-dark">Save certification</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <script src="api.js"></script>
   <script src="components/site-header.js"></script>

@@ -10,6 +10,10 @@
 // Workshop Manager will never see it. Fixing that is a backend policy change
 // (add WORKSHOP_MGR to MechanicCertification's read set) — out of scope for
 // a frontend-only change; flagging it for whoever owns backend/app/api.py.
+// UPDATE: deliberately NOT fixed — Workshop Manager's role/permissions are to
+// stay exactly as originally defined. mechanics.html now has an "Add
+// certification" screen, but it only appears for Admin (the only role with
+// write access to this resource); see COVERAGE_AUDIT.md.
 const OVERDUE_HOURS = 72;
 const LOW_COVERAGE_THRESHOLD = 2;
 

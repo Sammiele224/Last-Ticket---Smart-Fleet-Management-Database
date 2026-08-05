@@ -11,7 +11,18 @@
 //
 // Certifications column depends on GET /api/mechanic-certifications, which
 // backend/app/api.py's POLICY does not grant to Workshop Manager (see the
-// same note in job-detail.js). It degrades to "–" for that role.
+// same note in job-detail.js). It degrades to "–" for that role — deliberate:
+// Workshop Manager's role/permissions are to stay exactly as originally
+// defined, so this is not "fixed" by widening that policy.
+//
+// "+ Add certification" is the fix for the gap COVERAGE_AUDIT.md flagged:
+// validate_activity_assignment() has blocked uncertified mechanics from
+// activities since MechanicCertification was wired up, but no screen could
+// grant one — the only way to satisfy the rule was a direct API call. This
+// modal is that screen, built on the same pattern as certifications.js's
+// driver version. It only appears for Admin (the only role with write access
+// to mechanic-certifications) — MNT.canWrite() gates it live off
+// /api/resources, so nothing here is hardcoded to a role.
 const RECENT_DAYS = 7;
 
 let currentUser = null;
@@ -31,27 +42,50 @@ async function load() {
   if (currentUser?.role === "Workshop Manager") workshopFilterId = MNT.currentWorkshopId();
 
   try {
-    const [mechRows, lk, jobRows, activityRows, assignmentRows] = await Promise.all([
+    // MaintenanceJob/MaintenanceActivity are Admin/Auditor/Workshop-Manager-only
+    // (see POLICY in backend/app/api.py) — a Mechanic legitimately cannot read
+    // either, only their own ActivityAssignment rows. Fetching them with a bare
+    // API.get() inside this Promise.all used to 403 the WHOLE page for that
+    // role: the catch below would bail out before the tab/search listeners a
+    // few lines down ever got attached, so every filter pill looked dead on
+    // click — indistinguishable from a JS bug. MNT.indexBy degrades a 403 to
+    // {ok:false}, same pattern as the mechanicCerts lookup, so the rest of the
+    // page (and its controls) still renders; loadFor() below shows 0 for load
+    // columns it can't compute without the join (an honest "no data joined",
+    // not a false "definitely zero" — see loadFor()'s own note).
+    const [mechRows, lk, jobsIdx, activitiesIdx, canWriteCerts] = await Promise.all([
       API.get("/api/mechanics"),
       MNT.loadLookups(),
-      API.get("/api/maintenance-jobs"),
-      API.get("/api/maintenance-activities"),
-      API.get("/api/activity-assignments"),
+      MNT.indexBy("/api/maintenance-jobs", "JobId"),
+      MNT.indexBy("/api/maintenance-activities", "ActivityId"),
+      MNT.canWrite("mechanic-certifications"),
     ]);
     mechanics = mechRows;
     lookups = lk;
-    jobs = jobRows;
+    jobs = jobsIdx.rows;
 
-    const jobById = new Map(jobs.map((j) => [j.JobId, j]));
-    const activityById = new Map(activityRows.map((a) => [a.ActivityId, a]));
     assignmentsByMechanic = new Map();
-    for (const asg of assignmentRows) {
-      const activity = activityById.get(asg.ActivityId);
-      const job = activity ? jobById.get(activity.JobId) : null;
-      if (!job) continue;
-      if (!assignmentsByMechanic.has(asg.MechanicId)) assignmentsByMechanic.set(asg.MechanicId, []);
-      assignmentsByMechanic.get(asg.MechanicId).push({ activity, job, LabourHours: Number(asg.LabourHours) });
+    if (jobsIdx.ok && activitiesIdx.ok) {
+      // Only attempt this once the joins it depends on are actually readable —
+      // an assignment row with no matching job/activity is unusable here
+      // anyway, and a Mechanic who can reach this far can still read their own
+      // ActivityAssignment rows (scoped), so this fetch is expected to succeed.
+      const { ok: assignmentsOk, rows: assignmentRows } = await MNT.indexBy("/api/activity-assignments", "AssignmentId");
+      if (assignmentsOk) {
+        const jobById = jobsIdx.byId;
+        const activityById = activitiesIdx.byId;
+        for (const asg of assignmentRows) {
+          const activity = activityById[asg.ActivityId];
+          const job = activity ? jobById[activity.JobId] : null;
+          if (!job) continue;
+          if (!assignmentsByMechanic.has(asg.MechanicId)) assignmentsByMechanic.set(asg.MechanicId, []);
+          assignmentsByMechanic.get(asg.MechanicId).push({ activity, job, LabourHours: Number(asg.LabourHours) });
+        }
+      }
     }
+
+    document.getElementById("new-cert-btn").hidden = !canWriteCerts;
+    if (canWriteCerts) wireNewCertModal();
   } catch (err) {
     document.getElementById("rows").innerHTML = `<tr><td colspan="4" class="mnt-state mnt-state-error">Couldn't load mechanics: ${UI.escapeHtml(err.message)}</td></tr>`;
     return;
@@ -132,6 +166,92 @@ function render() {
         </tr>`;
     })
     .join("");
+}
+
+// The mechanic list is the whole roster (or the workshop manager's own
+// workshop — see workshopFilterId), so the modal's <select> gets a filter
+// box above it, same as the driver picker on certifications.js. Returns a
+// redraw function the open handler calls, because form.reset() empties the
+// search box but leaves the options as they were.
+function wireMechanicPicker(submitBtn) {
+  const search = document.getElementById("cert-mechanic-search");
+  const select = document.getElementById("cert-mechanic");
+  const hint = document.getElementById("cert-mechanic-hint");
+  const pool = workshopFilterId != null ? mechanics.filter((m) => m.WorkshopId === workshopFilterId) : mechanics;
+
+  function redraw() {
+    const term = search.value.trim().toLowerCase();
+    const matches = pool.filter(
+      (m) => !term || `${m.FullName} ${m.MechanicCode}`.toLowerCase().includes(term)
+    );
+    // Re-apply the current pick if it survived the filter, so narrowing the
+    // list and clearing it again doesn't quietly switch who gets the cert.
+    const picked = select.value;
+    select.innerHTML = matches
+      .map((m) => `<option value="${m.MechanicId}">${UI.escapeHtml(m.FullName)} — ${UI.escapeHtml(m.MechanicCode)}</option>`)
+      .join("");
+    if (matches.some((m) => String(m.MechanicId) === picked)) select.value = picked;
+    hint.hidden = matches.length > 0;
+    // An empty <select> has no value, and `required` on it is not enough:
+    // browsers cannot focus an option-less select to show the message.
+    submitBtn.disabled = matches.length === 0;
+  }
+
+  search.addEventListener("input", redraw);
+  // Enter in the search box means "done filtering", not "save" — without this
+  // the form submits and the first match silently gets the certification.
+  search.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      select.focus();
+    }
+  });
+  return redraw;
+}
+
+function wireNewCertModal() {
+  const modal = document.getElementById("new-cert-modal");
+  const mechanicSelect = document.getElementById("cert-mechanic");
+  const certSelect = document.getElementById("cert-certification");
+  const submitBtn = document.querySelector('#new-cert-form button[type="submit"]');
+  const redrawMechanics = wireMechanicPicker(submitBtn);
+  certSelect.innerHTML = lookups.certifications.rows
+    .map((c) => `<option value="${c.CertificationId}">${UI.escapeHtml(c.CertificationName)}</option>`)
+    .join("");
+
+  document.getElementById("new-cert-btn").addEventListener("click", () => {
+    document.getElementById("new-cert-form").reset();
+    redrawMechanics();
+    document.getElementById("cert-issue-date").value = new Date().toISOString().slice(0, 10);
+    document.getElementById("new-cert-error").hidden = true;
+    MNT.openModal(modal);
+  });
+  document.getElementById("new-cert-cancel").addEventListener("click", () => MNT.closeModal(modal));
+
+  document.getElementById("new-cert-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById("new-cert-error");
+    submitBtn.disabled = true;
+    try {
+      const cert = await API.post("/api/mechanic-certifications", {
+        MechanicId: Number(mechanicSelect.value),
+        CertificationId: Number(certSelect.value),
+        IssueDate: document.getElementById("cert-issue-date").value,
+        ExpiryDate: document.getElementById("cert-expiry-date").value || null,
+      });
+      // Keep the in-memory lookup in sync so certChips()/the picker on
+      // job-detail.js's next load reflect the grant without a full reload.
+      lookups.mechanicCerts.rows.push(cert);
+      MNT.closeModal(modal);
+      MNT.toast("Certification added.");
+      render();
+    } catch (err) {
+      errEl.textContent = err.message;
+      errEl.hidden = false;
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
 }
 
 load();
