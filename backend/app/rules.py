@@ -219,6 +219,216 @@ def validate_activity_assignment(conn, data: dict, existing: dict | None) -> Non
 
 
 # ---------------------------------------------------------------------------
+# Driver deletion
+# ---------------------------------------------------------------------------
+# Driver is the parent of six tables and the schema disagrees with itself about
+# what deleting one means. DriverDepotHistory, DriverCertification,
+# TrainingSession and DriverSafetyScore are ON DELETE CASCADE — they vanish
+# without a word. SafetyEvent and VehicleAssignment have no ON DELETE at all, so
+# they RESTRICT and MySQL answers with a raw 1451 written for a DBA. An
+# unguarded DELETE therefore either destroys an audit trail or fails
+# incomprehensibly, depending on which rows happen to exist.
+#
+# The rule: a driver may be deleted only while they have no record of what they
+# DID. Events, assignments, scores and training all block it, and the answer is
+# to deactivate instead — EmploymentStatus is what every assignment check
+# already reads, and the history stays readable. What remains — their depot
+# placement and their certifications — describes the person rather than their
+# conduct and is meaningless once the person is gone, so it goes with them,
+# named in full before anyone confirms.
+#
+# Deleting is thus for the record typed in by mistake, which is the only case
+# where destroying rows is the right answer.
+
+_BLOCKERS = (
+    ("safety event",         "SELECT COUNT(*) FROM SafetyEvent       WHERE DriverId = :d"),
+    ("vehicle assignment",   "SELECT COUNT(*) FROM VehicleAssignment WHERE DriverId = :d"),
+    ("monthly safety score", "SELECT COUNT(*) FROM DriverSafetyScore WHERE DriverId = :d"),
+    ("training session",     "SELECT COUNT(*) FROM TrainingSession   WHERE DriverId = :d"),
+)
+
+_CASCADES = (
+    ("certification",  "SELECT COUNT(*) FROM DriverCertification  WHERE DriverId = :d"),
+    ("depot placement", "SELECT COUNT(*) FROM DriverDepotHistory  WHERE DriverId = :d"),
+)
+
+
+def _count_phrase(n: int, noun: str) -> str:
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
+
+
+def driver_deletion_impact(conn, driver_id: int) -> dict:
+    """What deleting this driver would destroy, and what forbids it.
+
+    Read-only. Exposed as an endpoint so the confirmation dialog can name the
+    consequences instead of asking "are you sure?" about an unknown blast
+    radius.
+    """
+    blocked_by = [(noun, n) for noun, sql in _BLOCKERS
+                  if (n := _scalar(conn, sql, d=driver_id) or 0)]
+    cascades = [(noun, n) for noun, sql in _CASCADES
+                if (n := _scalar(conn, sql, d=driver_id) or 0)]
+    linked_user = _scalar(conn, """
+        SELECT Username FROM `User` WHERE DriverId = :d LIMIT 1
+    """, d=driver_id)
+    return {
+        "driver_id": driver_id,
+        "can_delete": not blocked_by,
+        "blocked_by": [{"what": noun, "count": n} for noun, n in blocked_by],
+        "will_delete": [{"what": noun, "count": n} for noun, n in cascades],
+        "linked_user": linked_user,
+        "reason": (
+            "This driver has "
+            + ", ".join(_count_phrase(n, noun) for noun, n in blocked_by)
+            + " on file. That history has to stay readable, so the record cannot "
+              "be deleted — deactivate the driver instead."
+        ) if blocked_by else "",
+    }
+
+
+def validate_driver_delete(conn, row: dict) -> None:
+    """Refuse a delete that would take an audit trail with it."""
+    impact = driver_deletion_impact(conn, row["DriverId"])
+    if not impact["can_delete"]:
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            f"{row.get('FullName', 'This driver')} cannot be deleted. "
+                            + impact["reason"])
+
+
+def before_delete_driver(conn, row: dict) -> None:
+    """Retire the linked login in the same transaction as the driver.
+
+    FK_User_Driver is ON DELETE SET NULL, which on its own leaves a Driver-role
+    account whose DriverId is NULL — it still signs in, and then every list it
+    asks for scopes to nothing and comes back empty. Deactivating the row keeps
+    that ghost account from existing at all.
+    """
+    conn.execute(text("""
+        UPDATE `User` SET IsActive = FALSE, DriverId = NULL WHERE DriverId = :d
+    """), {"d": row["DriverId"]})
+
+
+# ---------------------------------------------------------------------------
+# Depot placement -> history
+# ---------------------------------------------------------------------------
+# Driver.DepotId and Vehicle.DepotId are a cache of "where is this now". The
+# table that answers "where has it been" is the *DepotHistory pair, and nothing
+# was writing to them: a transfer overwrote the current depot and the previous
+# placement simply ceased to have existed.
+#
+# The brief is explicit that this must survive — "historical records must remain
+# available even when drivers transfer depots ... vehicles are reassigned" — so
+# a transfer is two writes, not one, and they belong in the same transaction as
+# the edit that caused them.
+#
+# The invariant these keep: exactly one open row (EndDate IS NULL) per subject,
+# and its DepotId equals the subject's current DepotId.
+
+def _open_depot_history(conn, table: str, key: str, subject_id: int, depot_id: int) -> None:
+    """Close the open placement, if any, and open a new one from today."""
+    conn.execute(text(f"""
+        UPDATE {table} SET EndDate = CURDATE()
+        WHERE {key} = :id AND EndDate IS NULL
+    """), {"id": subject_id})
+    conn.execute(text(f"""
+        INSERT INTO {table} ({key}, DepotId, StartDate) VALUES (:id, :dep, CURDATE())
+    """), {"id": subject_id, "dep": depot_id})
+
+
+def after_create_driver(conn, data: dict, row: dict) -> None:
+    """A driver's first depot is a placement too, not an unrecorded default."""
+    _open_depot_history(conn, "DriverDepotHistory", "DriverId",
+                        row["DriverId"], row["DepotId"])
+
+
+def after_update_driver(conn, before: dict, after: dict) -> None:
+    if before.get("DepotId") == after.get("DepotId"):
+        return
+    _open_depot_history(conn, "DriverDepotHistory", "DriverId",
+                        after["DriverId"], after["DepotId"])
+
+
+def after_create_vehicle(conn, data: dict, row: dict) -> None:
+    _open_depot_history(conn, "VehicleDepotHistory", "VehicleId",
+                        row["VehicleId"], row["DepotId"])
+
+
+def after_update_vehicle(conn, before: dict, after: dict) -> None:
+    if before.get("DepotId") == after.get("DepotId"):
+        return
+    _open_depot_history(conn, "VehicleDepotHistory", "VehicleId",
+                        after["VehicleId"], after["DepotId"])
+
+
+# ---------------------------------------------------------------------------
+# MaintenanceJob -> vehicle availability and downtime
+# ---------------------------------------------------------------------------
+# Opening a job took a vehicle into the workshop without saying so, and closing
+# one left it there: a vehicle could sit at 'Maintenance' with no open job,
+# invisible to dispatch. That failure reads as "we have no trucks", never as a
+# database error, which is why it survived.
+#
+# DowntimeHours was typed into the close form by hand. It is derivable exactly
+# from the two timestamps on the same row, and a stored value that disagrees
+# with them is simply wrong — the audit query Q60 found two such rows in the
+# generated history. Deriving it also makes the figure impossible to forget.
+
+def _release_vehicle(conn, vehicle_id: int) -> None:
+    """Put a vehicle back on the road once nothing else is holding it.
+
+    Guarded on there being no OTHER open job: two jobs can be open on one
+    vehicle, and closing the first must not advertise it as available while the
+    second is still in progress.
+    """
+    conn.execute(text("""
+        UPDATE Vehicle v SET v.Status = 'Available'
+        WHERE v.VehicleId = :v
+          AND v.Status = 'Maintenance'
+          AND NOT EXISTS (SELECT 1 FROM MaintenanceJob j
+                          WHERE j.VehicleId = :v AND j.ClosedDate IS NULL)
+    """), {"v": vehicle_id})
+
+
+def after_create_maintenance_job(conn, data: dict, row: dict) -> None:
+    """Opening a job takes the vehicle off the road.
+
+    Only from 'Available'. An 'In Use' vehicle is out with a driver on a booking
+    that already exists, and a 'Retired' one is not coming back — overwriting
+    either from here would contradict a record written somewhere else.
+    """
+    if row.get("ClosedDate") is not None:
+        return
+    conn.execute(text("""
+        UPDATE Vehicle SET Status = 'Maintenance'
+        WHERE VehicleId = :v AND Status = 'Available'
+    """), {"v": row["VehicleId"]})
+
+
+def after_update_maintenance_job(conn, before: dict, after: dict) -> None:
+    """Closing a job derives its downtime and hands the vehicle back."""
+    if after.get("ClosedDate") is None:
+        # Re-opened: take it off the road again and drop the stale downtime.
+        if before.get("ClosedDate") is not None:
+            conn.execute(text("""
+                UPDATE MaintenanceJob SET DowntimeHours = NULL WHERE JobId = :j
+            """), {"j": after["JobId"]})
+            conn.execute(text("""
+                UPDATE Vehicle SET Status = 'Maintenance'
+                WHERE VehicleId = :v AND Status = 'Available'
+            """), {"v": after["VehicleId"]})
+        return
+
+    # Derived, not accepted from the client: the two timestamps on this row are
+    # the only honest source. Rounded to two decimals to match DECIMAL(8,2).
+    conn.execute(text("""
+        UPDATE MaintenanceJob
+        SET DowntimeHours = ROUND(TIMESTAMPDIFF(MINUTE, OpenedDate, ClosedDate) / 60, 2)
+        WHERE JobId = :j
+    """), {"j": after["JobId"]})
+    _release_vehicle(conn, after["VehicleId"])
+
+
+# ---------------------------------------------------------------------------
 # SafetyEvent -> automatic escalation
 # ---------------------------------------------------------------------------
 def after_create_safety_event(conn, data: dict, row: dict) -> None:
@@ -260,21 +470,68 @@ def after_create_safety_event(conn, data: dict, row: dict) -> None:
 # ---------------------------------------------------------------------------
 # Monthly safety scores
 # ---------------------------------------------------------------------------
-def _additional_condition_met(severity_name: str, event_count: int, collisions: int) -> bool:
-    """Does the rule's extra deduction apply?
+# The brief's Event Penalties table (page 7), transcribed exactly:
+#
+#   Severity   Points   Condition                                  Additional
+#   Low          -2     More than 3 speeding events in a month        -10
+#   Medium       -5     More than 2 fatigue warnings in a month       -15
+#   High        -10     Any critical event                            -10
+#   Critical    -20     —                                              —
+#
+# Every condition is a fact about the DRIVER'S MONTH, not about the severity
+# bucket it is printed beside: "more than 3 speeding events" counts speeding
+# events of any severity. So the conditions are evaluated once per driver-month
+# and then matched to the rule that carries them.
+#
+# The consequence worth stating: a condition can fire for a severity the driver
+# has no events in. A driver with four Medium-severity speeding events and no
+# Low events still trips "more than 3 speeding events in a month", so the Low
+# rule contributes its -10 with an event count of zero. Requiring a Low event
+# first would make the deduction depend on how the speeding happened to be
+# graded, which is not what the table says.
+CONDITION_SPEEDING = "More than 3 speeding events in a month"
+CONDITION_FATIGUE = "More than 2 fatigue warnings in a month"
+CONDITION_CRITICAL = "Any critical event"
 
-    SafetyEventPenaltyRule.ConditionDescription is free text, so it cannot be
-    evaluated generically. The two seeded conditions are mapped explicitly:
 
-        'Repeat high-severity event within 30 days'  -> High, 2+ events in month
-        'Event resulted in a collision'              -> Critical, any collision
+def _month_context(conn, period_start: datetime, period_end: datetime,
+                   driver_id: int | None) -> dict[int, dict]:
+    """Per-driver counts the penalty conditions are asked about.
 
-    A rule with no AdditionalDeductionPoints never reaches this function.
+    One pass over the month, keyed by driver, rather than three correlated
+    subqueries per driver per rule.
     """
-    if severity_name == "Critical":
-        return collisions > 0
-    if severity_name == "High":
-        return event_count >= 2
+    rows = conn.execute(text("""
+        SELECT e.DriverId,
+               SUM(t.EventTypeName = 'Excessive Speeding') AS Speeding,
+               SUM(t.EventTypeName = 'Fatigue Warning')    AS Fatigue,
+               SUM(s.SeverityName  = 'Critical')           AS Critical_
+        FROM SafetyEvent   e
+        JOIN EventType     t ON t.EventTypeId = e.EventTypeId
+        JOIN SeverityLevel s ON s.SeverityId  = e.SeverityId
+        WHERE e.EventTimestamp >= :ps AND e.EventTimestamp < :pe
+          AND (:drv IS NULL OR e.DriverId = :drv)
+        GROUP BY e.DriverId
+    """), {"ps": period_start, "pe": period_end, "drv": driver_id}).mappings().all()
+    return {r["DriverId"]: {"speeding": int(r["Speeding"] or 0),
+                            "fatigue": int(r["Fatigue"] or 0),
+                            "critical": int(r["Critical_"] or 0)} for r in rows}
+
+
+def _additional_condition_met(condition: str | None, ctx: dict) -> bool:
+    """Does this rule's extra deduction apply to this driver's month?
+
+    ConditionDescription is free text and cannot be evaluated generically, so
+    the three the brief defines are matched explicitly. An unrecognised
+    condition returns False rather than guessing — a rule nobody has taught the
+    engine about must not silently deduct points.
+    """
+    if condition == CONDITION_SPEEDING:
+        return ctx["speeding"] > 3
+    if condition == CONDITION_FATIGUE:
+        return ctx["fatigue"] > 2
+    if condition == CONDITION_CRITICAL:
+        return ctx["critical"] > 0
     return False
 
 
@@ -290,13 +547,11 @@ def recalculate_month(conn, year: int, month: int, driver_id: int | None = None)
     period_start = datetime(year, month, 1)
     period_end = datetime(year + (month == 12), (month % 12) + 1, 1)
 
-    collision_id = _scalar(conn, "SELECT EventTypeId FROM EventType WHERE EventTypeName = 'Collision'")
-
     # The rule version in force during this period, newest first per severity.
     rules: dict[int, dict] = {}
     for r in conn.execute(text("""
         SELECT r.RuleId, r.SeverityId, s.SeverityName, r.PointsDeducted,
-               r.AdditionalDeductionPoints
+               r.ConditionDescription, r.AdditionalDeductionPoints
         FROM SafetyEventPenaltyRule r
         JOIN SeverityLevel s ON s.SeverityId = r.SeverityId
         WHERE r.EffectiveFrom < :pe AND (r.EffectiveTo IS NULL OR r.EffectiveTo >= :ps)
@@ -304,15 +559,16 @@ def recalculate_month(conn, year: int, month: int, driver_id: int | None = None)
     """), {"ps": period_start, "pe": period_end}).mappings():
         rules.setdefault(r["SeverityId"], dict(r))
 
+    context = _month_context(conn, period_start, period_end, driver_id)
+    no_events = {"speeding": 0, "fatigue": 0, "critical": 0}
+
     buckets = conn.execute(text("""
-        SELECT DriverId, SeverityId, COUNT(*) AS EventCount,
-               SUM(EventTypeId = :collision) AS Collisions
+        SELECT DriverId, SeverityId, COUNT(*) AS EventCount
         FROM SafetyEvent
         WHERE EventTimestamp >= :ps AND EventTimestamp < :pe
           AND (:drv IS NULL OR DriverId = :drv)
         GROUP BY DriverId, SeverityId
-    """), {"ps": period_start, "pe": period_end, "collision": collision_id,
-           "drv": driver_id}).mappings().all()
+    """), {"ps": period_start, "pe": period_end, "drv": driver_id}).mappings().all()
 
     # Every active driver is scored, not only those with events. A clean month
     # is a 100, and skipping the quiet drivers would leave a stale score from an
@@ -330,22 +586,26 @@ def recalculate_month(conn, year: int, month: int, driver_id: int | None = None)
 
     scored = coaching_created = 0
     for drv, rows in per_driver.items():
+        ctx = context.get(drv, no_events)
+        counts = {b["SeverityId"]: int(b["EventCount"]) for b in rows}
         details, total = [], Decimal("0")
-        for b in rows:
-            rule = rules.get(b["SeverityId"])
-            if rule is None:                       # no rule in force -> no penalty
-                continue
-            count = int(b["EventCount"])
+
+        # Every rule in force is considered, not only the severities this driver
+        # has events in — a condition is a fact about the month and can fire on a
+        # bucket with an event count of zero. See the note on the brief's table.
+        for severity_id, rule in rules.items():
+            count = counts.get(severity_id, 0)
             base = Decimal(rule["PointsDeducted"]) * count
             extra = Decimal("0")
             triggered = False
             if rule["AdditionalDeductionPoints"] is not None:
-                triggered = _additional_condition_met(
-                    rule["SeverityName"], count, int(b["Collisions"] or 0))
+                triggered = _additional_condition_met(rule["ConditionDescription"], ctx)
                 if triggered:
                     extra = Decimal(rule["AdditionalDeductionPoints"])
+            if count == 0 and not triggered:
+                continue                            # nothing happened, nothing to record
             total += base + extra
-            details.append((rule["SeverityId"], rule["RuleId"], count, base, triggered, extra))
+            details.append((severity_id, rule["RuleId"], count, base, triggered, extra))
 
         score = max(Decimal("0"), Decimal("100") - total)
 

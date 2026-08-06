@@ -1,4 +1,4 @@
-"""Generate db/init/03_bulk_data.sql — extends 02_seed.sql to ~500 rows per main table.
+"""Generate section 2 of db/init/02_seed.sql — ~500 rows per main table.
 
 Deterministic (fixed RNG seed) so re-running produces an identical file.
 Primary keys are written explicitly rather than left to AUTO_INCREMENT, so every
@@ -48,8 +48,8 @@ N_DEPOT = 20          # Workshop has UQ(DepotId): one workshop per depot, so bot
 # Row counts already inserted by 02_seed.sql -> new PKs start at seed + 1.
 SEED = {
     "Depot": 4, "Workshop": 4, "Vehicle": 8, "Driver": 6, "Mechanic": 5, "User": 7,
-    "DriverDepotHistory": 7, "VehicleDepotHistory": 4, "DriverCertification": 14,
-    "MechanicCertification": 10, "SafetyEventPenaltyRule": 4, "SafetyEvent": 8,
+    "DriverDepotHistory": 7, "VehicleDepotHistory": 4, "DriverCertification": 12,
+    "MechanicCertification": 6, "SafetyEventPenaltyRule": 4, "SafetyEvent": 8,
     "IncidentReview": 3, "TrainingSession": 4, "DriverSafetyScore": 5,
     "DriverSafetyScoreDetail": 6, "VehicleAssignment": 5, "PredictiveAlert": 5,
     "MaintenanceJob": 4, "MaintenanceActivity": 6, "ActivityAssignment": 7,
@@ -98,6 +98,7 @@ RULE_POINTS = {1: 2.00, 2: 5.00, 3: 10.00, 4: 20.00}
 RULE_EXTRA = {1: None, 2: None, 3: 5.00, 4: 10.00}
 
 N_EVENT_TYPES, N_ALERT_TYPES = 8, 7
+EV_SPEEDING = 3                       # EventType 3 = 'Excessive Speeding'
 
 UNASSIGNABLE = {"Maintenance", "Under Maintenance", "Out of Service"}
 COACHING_THRESHOLD = 75.0     # rules.COACHING_SCORE_THRESHOLD
@@ -220,21 +221,25 @@ EV_MAKES = {"VinFast"}
 CATEGORY_MIX = ([CAT_VAN] * 34 + [CAT_SERVICE] * 18 + [CAT_REEFER] * 18 +
                 [CAT_EV] * 16 + [CAT_HEAVY] * 14)
 
-# Bulk rows use the vocabulary the application speaks: vehicles.html offers
-# exactly Available / In Use / Maintenance, vehicles.js keys its status chips,
-# tab filter and "in use" KPI off those three strings, and rules.py treats
-# 'Maintenance' as unassignable. 02_seed.sql currently carries two other values
-# ('Active', 'Under Maintenance') on its eight demo vehicles — recorded below as
-# they are, but not propagated to 492 more rows.
-SEED_VEHICLE_STATUS = {1: "Available", 2: "Active", 3: "Under Maintenance", 4: "Available",
-                       5: "Available", 6: "Active", 7: "Under Maintenance", 8: "Available"}
+# The eight demo vehicles from 02_seed.sql, recorded so depot/category lookups
+# below cover them. Kept in step with the seed by hand — verify with:
+#   SELECT VehicleId, CategoryId, DepotId, Status FROM Vehicle WHERE VehicleId <= 8;
+# Nothing generated here references a seed vehicle (every bulk row draws from
+# BULK_VEHICLES), so a drift here misleads a reader rather than corrupting data.
+SEED_VEHICLES = {                     # VehicleId: (CategoryId, DepotId, Status)
+    1: (CAT_VAN,     1, "Available"),
+    2: (CAT_REEFER,  2, "In Use"),
+    3: (CAT_EV,      3, "Maintenance"),
+    4: (CAT_VAN,     1, "Available"),
+    5: (CAT_REEFER,  4, "Available"),
+    6: (CAT_EV,      3, "In Use"),
+    7: (CAT_SERVICE, 2, "Maintenance"),
+    8: (CAT_VAN,     1, "Available"),
+}
 
 vehicles = {}                                     # VehicleId -> dict
-for vid, cat, dep in [(1, CAT_VAN, 1), (2, CAT_REEFER, 2), (3, CAT_REEFER, 3), (4, CAT_HEAVY, 1),
-                      (5, CAT_VAN, 4), (6, CAT_EV, 3), (7, CAT_HEAVY, 2), (8, CAT_SERVICE, 1)]:
-    # The seed vehicles, recorded so depot/category lookups below cover them.
-    vehicles[vid] = {"CategoryId": cat, "DepotId": dep,
-                     "Status": SEED_VEHICLE_STATUS[vid], "seed": True}
+for vid, (cat, dep, st) in SEED_VEHICLES.items():
+    vehicles[vid] = {"CategoryId": cat, "DepotId": dep, "Status": st, "seed": True}
 
 vehicle_rows = []
 for n in range(TARGET - SEED["Vehicle"]):
@@ -349,13 +354,13 @@ eid = SEED["SafetyEvent"]
 suspended = set()
 
 
-def add_event(drv, sev, when):
+def add_event(drv, sev, when, etype=None):
     global eid
     eid += 1
     depot = drivers[drv]["DepotId"]
     pool = veh_by_depot[depot] or BULK_VEHICLES
     safety_events.append([eid, R.choice(pool), drv, depot,
-                          R.randrange(1, N_EVENT_TYPES + 1), sev, when,
+                          etype or R.randrange(1, N_EVENT_TYPES + 1), sev, when,
                           R.randrange(1000, 400_000) if R.random() < 0.88 else None])
     event_month[eid] = (when.year, when.month)
     if sev == SEV_CRITICAL:
@@ -368,7 +373,15 @@ def add_event(drv, sev, when):
 for drv, sev_run in event_plan:                    # one bad month per driver
     month_start = date(2026, R.randint(1, 7), 1)
     for sev in sev_run:
-        add_event(drv, sev, dt(month_start + timedelta(days=R.randrange(0, 27))))
+        # A driver having a bad month is usually the same offence repeating, and
+        # speeding is the one that repeats: it is the brief's own example
+        # ("drivers with repeated speeding incidents") and the condition behind
+        # the repeat-high-severity penalty rule. Drawing a fresh random event
+        # type per event scattered these across all eight types, so no driver in
+        # 500 ever had two speeding events and the report answering that
+        # question came back empty.
+        etype = EV_SPEEDING if R.random() < 0.62 else R.randrange(1, N_EVENT_TYPES + 1)
+        add_event(drv, sev, dt(month_start + timedelta(days=R.randrange(0, 27))), etype)
 for drv in solo_drivers:
     add_event(drv, R.choice(SEV_MIX), dt(days_ago(1, 540)))
 
@@ -503,20 +516,18 @@ for drv in sorted(driver_profile):
 # The seed drivers' certifications, so the assignment planner below can judge
 # them by the same rule. Kept in step with 02_seed.sql by hand.
 for drv, certs in {
-    1: [(C_STANDARD, date(2020, 2, 15), date(2025, 2, 14)),
-        (C_STANDARD, date(2025, 2, 15), date(2030, 2, 14)),
-        (C_EV, date(2023, 5, 1), date(2028, 4, 30))],
-    2: [(C_STANDARD, date(2021, 6, 15), date(2026, 6, 14)),
-        (C_HEAVY, date(2020, 12, 9), date(2025, 12, 8)),
-        (C_HEAVY, date(2025, 12, 9), date(2030, 12, 8)),
-        (C_REEFER, date(2021, 5, 2), date(2026, 5, 1)),
-        (C_REEFER, date(2026, 5, 2), date(2031, 5, 1))],
-    3: [(C_STANDARD, date(2021, 6, 22), date(2026, 6, 21))],
-    4: [(C_HEAVY, date(2021, 1, 1), date(2026, 1, 1)),
-        (C_HAZMAT, date(2021, 11, 19), date(2026, 11, 18))],
-    5: [(C_STANDARD, date(2022, 7, 1), date(2027, 6, 30))],
-    6: [(C_STANDARD, date(2021, 12, 1), date(2026, 11, 30)),
-        (C_EV, date(2023, 8, 1), date(2028, 7, 31))],
+    1: [(C_STANDARD, date(2022, 1, 10), date(2027, 1, 10)),
+        (C_EV, date(2023, 3, 1), date(2028, 3, 1)),
+        (C_HAZMAT, date(2024, 5, 1), date(2026, 5, 1))],          # expired
+    2: [(C_STANDARD, date(2021, 6, 15), date(2026, 6, 15)),       # expired
+        (C_REEFER, date(2023, 2, 1), date(2027, 2, 1))],
+    3: [(C_STANDARD, date(2020, 9, 1), date(2025, 9, 1)),         # expired
+        (C_HEAVY, date(2022, 11, 1), date(2025, 11, 1))],         # expired
+    4: [(C_STANDARD, date(2023, 4, 1), date(2028, 4, 1)),
+        (C_EV, date(2024, 1, 1), date(2029, 1, 1))],
+    5: [(C_STANDARD, date(2022, 7, 1), date(2027, 7, 1))],
+    6: [(C_STANDARD, date(2021, 12, 1), date(2026, 12, 1)),
+        (C_REEFER, date(2023, 8, 1), date(2027, 8, 1))],
 }.items():
     driver_certs[drv] = certs
 
@@ -560,16 +571,12 @@ for m in also_general + generalists:
     mc_rows.append([mcid, m, C_MECH_STD, issue, exp])
 
 for m, certs in {                                  # seed mechanics, from 02_seed.sql
-    1: [(C_MECH_STD, date(2020, 1, 1), date(2025, 12, 31)),
-        (C_MECH_STD, date(2026, 1, 1), date(2030, 12, 31))],
-    2: [(C_MECH_STD, date(2022, 1, 1), date(2027, 12, 31)),
-        (C_MECH_REFRIG, date(2020, 5, 1), date(2025, 4, 30)),
-        (C_MECH_REFRIG, date(2025, 5, 1), date(2030, 4, 30))],
-    3: [(C_MECH_STD, date(2023, 1, 1), date(2028, 12, 31))],
-    4: [(C_MECH_STD, date(2021, 1, 1), date(2026, 12, 31)),
-        (C_MECH_EV, date(2024, 1, 1), date(2029, 12, 31))],
-    5: [(C_MECH_STD, date(2023, 6, 1), date(2028, 5, 31)),
-        (C_MECH_HEAVY, date(2023, 6, 1), date(2028, 5, 31))],
+    1: [(C_MECH_HEAVY, date(2021, 1, 1), date(2026, 1, 1)),       # expired
+        (C_MECH_STD, date(2022, 1, 1), date(2027, 1, 1))],
+    2: [(C_MECH_STD, date(2020, 5, 1), date(2025, 5, 1))],        # expired
+    3: [(C_MECH_REFRIG, date(2023, 1, 1), date(2028, 1, 1))],
+    4: [(C_MECH_EV, date(2024, 1, 1), date(2026, 1, 1))],         # expired
+    5: [(C_MECH_STD, date(2023, 6, 1), date(2028, 6, 1))],
 }.items():
     mechanic_certs[m] = certs
 
@@ -870,6 +877,12 @@ def new_job(vid, open_ended):
     if opened > NOW - timedelta(hours=2):
         opened = NOW - timedelta(hours=R.randrange(2, 400))
     if open_ended:
+        # An open job is work in progress, so it has to be recent. Inheriting
+        # the linked alert's date let a job sit "open" for eighteen months,
+        # which made the urgent-repairs report read 13 000 hours in its first
+        # row — true to the data and useless as an answer.
+        if opened < NOW - timedelta(days=45):
+            opened = NOW - timedelta(hours=R.randrange(2, 45 * 24))
         row = [jid, vid, workshop, alert, opened, None, None, None]
     else:
         hours = R.randrange(2, 96)
@@ -1065,7 +1078,7 @@ for score_id, _, _, _, score in score_rows:
 
 # --------------------------------------------------------------------------
 table = "\n".join(f"--   {t:<24} {c}" for t, c in COUNTS.items())
-header = f"""-- 03_bulk_data.sql — brings every main table to about {TARGET} rows.
+header = f"""-- Generated by db/generate_bulk_data.py — every main table to about {TARGET} rows.
 --
 -- Runs after 02_seed.sql, which it EXTENDS rather than replaces: the demo rows
 -- (admin login, DRV001, vehicle 29A-12345, ...) keep their original ids, so
@@ -1111,7 +1124,7 @@ header = f"""-- 03_bulk_data.sql — brings every main table to about {TARGET} r
 SET @OLD_FK = @@FOREIGN_KEY_CHECKS;
 SET FOREIGN_KEY_CHECKS = 1;
 """
-path = "db/init/03_bulk_data.sql"
+path = "db/init/02_seed_section2_generated.sql"  # paste into 02_seed.sql section 2
 with open(path, "w") as f:
     f.write(header + "\n".join(OUT) + "\n\nSET FOREIGN_KEY_CHECKS = @OLD_FK;\n")
 print(f"wrote {path}")

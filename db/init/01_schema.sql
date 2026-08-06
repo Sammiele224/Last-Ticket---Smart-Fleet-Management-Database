@@ -1,3 +1,41 @@
+-- ===========================================================================
+--  01_schema.sql — STRUCTURE ONLY
+-- ===========================================================================
+--
+--  30 CREATE TABLE statements and nothing else. No data, no indexes, no views,
+--  no stored programs — each of those has its own file, because each answers a
+--  different question and they change for different reasons:
+--
+--      01_schema.sql   what the data IS            <- this file
+--      02_seed.sql     what data there is to try
+--      03_logic.sql    what the database DECIDES on its own
+--      04_index.sql    how the data is read fast
+--      05_view.sql     how the data is presented
+--
+--  MySQL runs everything in /docker-entrypoint-initdb.d in filename order on
+--  the container's FIRST boot only, so the numbers are execution order, and
+--  the order is dictated by dependency rather than by importance. See the
+--  header of each file for why it sits where it does.
+--
+--  Conventions applied throughout, so every table traces to a decision:
+--
+--    entity          one table, singular name — a row reads as one instance
+--    primary key     INT AUTO_INCREMENT named <Entity>Id
+--    candidate key   a NAMED unique constraint, so a violation says which rule
+--                    fired rather than reporting an anonymous index
+--    1:M mandatory   NOT NULL FK on the many side
+--    1:0..1          FK on the dependent side PLUS a UNIQUE on that FK
+--    M:N             bridge table, surrogate PK, UNIQUE on the natural pair
+--    weak entity     FK to the identifying parent with ON DELETE CASCADE —
+--                    the physical evidence of existence dependence
+--    domain rule     CHECK named CHK_<Table>_<Rule>
+--
+--  Referential actions are chosen per relationship, never by blanket rule:
+--  CASCADE everywhere would let deleting a driver erase the evidence behind a
+--  disciplinary decision, and RESTRICT everywhere would make a job card
+--  impossible to delete.
+-- ===========================================================================
+
 CREATE TABLE Depot (
   DepotId        INT AUTO_INCREMENT PRIMARY KEY,
   DepotName      VARCHAR(255) NOT NULL,
@@ -5,10 +43,17 @@ CREATE TABLE Depot (
   CONSTRAINT UQ_Depot_DepotName UNIQUE (DepotName)
 );
 
+-- Service intervals live on the CATEGORY, not the vehicle: a heavy truck and a
+-- delivery van are serviced on different schedules, but every heavy truck
+-- shares one. The vehicle only records what actually happened to it.
 CREATE TABLE VehicleCategory (
-  CategoryId     INT AUTO_INCREMENT PRIMARY KEY,
-  CategoryName   VARCHAR(50) NOT NULL,
-  CONSTRAINT UQ_VehicleCategory_CategoryName UNIQUE (CategoryName)
+  CategoryId          INT AUTO_INCREMENT PRIMARY KEY,
+  CategoryName        VARCHAR(50) NOT NULL,
+  ServiceIntervalKm   INT NOT NULL DEFAULT 20000,
+  ServiceIntervalDays INT NOT NULL DEFAULT 365,
+  CONSTRAINT UQ_VehicleCategory_CategoryName UNIQUE (CategoryName),
+  CONSTRAINT CHK_VehicleCategory_ServiceKm   CHECK (ServiceIntervalKm > 0),
+  CONSTRAINT CHK_VehicleCategory_ServiceDays CHECK (ServiceIntervalDays > 0)
 );
 
 CREATE TABLE ActivityType (
@@ -54,10 +99,19 @@ CREATE TABLE Vehicle (
   Status             VARCHAR(20) NOT NULL DEFAULT 'Available',
   DepotId            INT NOT NULL,
   CreatedAt          TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  -- Both are needed because a service falls due on whichever comes first,
+  -- distance or time: a vehicle parked for a year is due with no km on it.
+  LastServiceDate     DATE NULL,
+  LastServiceOdometer INT  NULL,
   CONSTRAINT UQ_Vehicle_RegistrationNumber UNIQUE (RegistrationNumber),
   CONSTRAINT UQ_Vehicle_VIN UNIQUE (VIN),
   CONSTRAINT CHK_Vehicle_Odometer CHECK (Odometer >= 0),
   CONSTRAINT CHK_Vehicle_ManufactureYear CHECK (ManufactureYear >= 1900),
+  CONSTRAINT CHK_Vehicle_LastServiceOdometer CHECK (LastServiceOdometer >= 0),
+  -- The brief's six states, less 'Active' which duplicates 'Available'. Without
+  -- this, Status = 'avilable' is a valid row and every status filter misses it.
+  CONSTRAINT CHK_Vehicle_Status CHECK (Status IN
+    ('Available','In Use','Maintenance','Awaiting Inspection','Retired')),
   CONSTRAINT FK_Vehicle_VehicleCategory FOREIGN KEY (CategoryId) REFERENCES VehicleCategory(CategoryId),
   CONSTRAINT FK_Vehicle_Depot FOREIGN KEY (DepotId) REFERENCES Depot(DepotId)
 );
@@ -222,6 +276,21 @@ CREATE TABLE SafetyEvent (
   CONSTRAINT FK_SafetyEvent_SeverityLevel FOREIGN KEY (SeverityId) REFERENCES SeverityLevel(SeverityId)
 );
 
+-- One LIVE review per event, but every superseded finding is kept.
+--
+-- A true 1:1 cannot hold history: re-evaluating an incident would have to
+-- overwrite the original finding, destroying the audit trail that is the whole
+-- point of a review. So 1:1 is made a property of the CURRENT review, not of
+-- the table. IsCurrent is TRUE while the row is live and NULL once superseded,
+-- and MySQL allows any number of NULLs in a UNIQUE index — so the constraint
+-- permits unlimited superseded rows per event and exactly one live one.
+--
+-- Re-evaluation is: stamp SupersededAt on the old row, insert the new one.
+-- Nothing is ever deleted. Read the current review WHERE SupersededAt IS NULL.
+--
+-- This is the only business rule in the system expressible as a constraint,
+-- and therefore the only one that cannot be bypassed by writing to the API
+-- directly. rules.after_create_safety_event depends on the column existing.
 CREATE TABLE IncidentReview (
   ReviewId       INT AUTO_INCREMENT PRIMARY KEY,
   SafetyEventId  INT NOT NULL,
@@ -230,6 +299,9 @@ CREATE TABLE IncidentReview (
   Comments       VARCHAR(500) NULL,
   Recommendation VARCHAR(255) NULL,
   ReviewStatus   VARCHAR(20) NOT NULL DEFAULT 'Pending',
+  SupersededAt   DATETIME NULL,
+  IsCurrent      BOOLEAN AS (SupersededAt IS NULL OR NULL) STORED,
+  CONSTRAINT UQ_IncidentReview_Current UNIQUE (SafetyEventId, IsCurrent),
   CONSTRAINT FK_IncidentReview_SafetyEvent FOREIGN KEY (SafetyEventId) REFERENCES SafetyEvent(SafetyEventId) ON DELETE CASCADE
 );
 
@@ -304,9 +376,14 @@ CREATE TABLE MaintenanceJob (
   ClosedDate    DATETIME NULL,
   DowntimeHours DECIMAL(8,2) NULL,
   TotalCost     DECIMAL(15,2) NULL,
+  -- Urgency belongs to the WORK, not the vehicle: the same vehicle can have a
+  -- safety-critical repair and a routine service open at once. Deliberately not
+  -- the same idea as "overdue", which measures how long a job has been sitting.
+  Priority      VARCHAR(10) NOT NULL DEFAULT 'Normal',
   CONSTRAINT CHK_MaintenanceJob_ClosedDate CHECK (ClosedDate IS NULL OR ClosedDate >= OpenedDate),
   CONSTRAINT CHK_MaintenanceJob_DowntimeHours CHECK (DowntimeHours >= 0),
   CONSTRAINT CHK_MaintenanceJob_TotalCost CHECK (TotalCost >= 0),
+  CONSTRAINT CHK_MaintenanceJob_Priority CHECK (Priority IN ('Low','Normal','High','Urgent')),
   CONSTRAINT FK_MaintenanceJob_Vehicle FOREIGN KEY (VehicleId) REFERENCES Vehicle(VehicleId),
   CONSTRAINT FK_MaintenanceJob_Workshop FOREIGN KEY (WorkshopId) REFERENCES Workshop(WorkshopId),
   CONSTRAINT FK_MaintenanceJob_PredictiveAlert FOREIGN KEY (AlertId) REFERENCES PredictiveAlert(AlertId) ON DELETE SET NULL

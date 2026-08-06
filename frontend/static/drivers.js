@@ -304,7 +304,72 @@ function openDriverDetail(driverId) {
   editBtn.hidden = !canWriteDrivers;
   editBtn.onclick = () => editDriver(driver);
 
+  wireDeactivate(driver);
+  wireDelete(driver);
+
   MNT.openModal(document.getElementById("driver-detail-modal"));
+}
+
+// Deactivating is the ordinary way a driver leaves: EmploymentStatus is what
+// validate_vehicle_assignment reads, so an Inactive driver stops being
+// assignable while every event, score and assignment they appear in stays
+// exactly where it was.
+function wireDeactivate(driver) {
+  const btn = document.getElementById("driver-deactivate-btn");
+  const inactive = driver.EmploymentStatus !== "Active";
+  btn.hidden = !canWriteDrivers;
+  btn.textContent = inactive ? "Reactivate" : "Deactivate";
+  btn.onclick = async () => {
+    const next = inactive ? "Active" : "Inactive";
+    if (!inactive && !confirm(`Deactivate ${driver.FullName}? They keep all their records but can no longer be assigned a vehicle.`)) return;
+    btn.disabled = true;
+    try {
+      const updated = await API.put(`/api/drivers/${driver.DriverId}`, { EmploymentStatus: next });
+      Object.assign(driver, updated);
+      MNT.toast(`${driver.FullName} ${next === "Active" ? "reactivated" : "deactivated"}.`);
+      render();
+      openDriverDetail(driver.DriverId);
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+}
+
+// Delete asks the API what it would cost before offering it. The confirmation
+// names the rows that would go and the login that would be closed, because
+// "are you sure?" about an unknown blast radius is not consent — and when the
+// driver has history the button explains why deactivating is the real answer.
+function wireDelete(driver) {
+  const btn = document.getElementById("driver-delete-btn");
+  btn.hidden = !canWriteDrivers;
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      const impact = await API.get(`/api/drivers/${driver.DriverId}/deletion-impact`);
+      if (!impact.can_delete) {
+        alert(`${driver.FullName} cannot be deleted.\n\n${impact.reason}`);
+        return;
+      }
+      const losses = (impact.will_delete || [])
+        .map((x) => `• ${x.count} ${x.what}${x.count === 1 ? "" : "s"}`)
+        .join("\n");
+      const user = impact.linked_user ? `\n\nThe linked login "${impact.linked_user}" will be closed.` : "";
+      const body = losses ? `\n\nThis also removes:\n${losses}` : "";
+      if (!confirm(`Delete ${driver.FullName} (${driver.DriverCode}) permanently?${body}${user}\n\nThis cannot be undone.`)) return;
+
+      await API.del(`/api/drivers/${driver.DriverId}`);
+      drivers = drivers.filter((d) => d.DriverId !== driver.DriverId);
+      MNT.closeModal(document.getElementById("driver-detail-modal"));
+      MNT.toast(`${driver.FullName} deleted.`);
+      render();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  };
 }
 
 function wireDetailModal() {

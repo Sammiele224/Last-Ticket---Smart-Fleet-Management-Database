@@ -74,11 +74,15 @@ referentially-consistent data to show immediately.
 ├── setup.sh                  # One-command setup
 ├── Makefile                  # make setup / up / down / logs / clean ...
 ├── db/
-│   └── init/
-│       ├── 01_schema.sql     # Full LogisticsCompanyDB schema (30 tables)
-│       ├── 02_seed.sql       # Minimal sample data
-│       ├── 03_bulk_data.sql  # Larger demonstration dataset
-│       └── 04_indexes.sql    # Composite indexes for rule/query performance
+│   ├── init/                 # Runs in filename order on the FIRST boot only
+│   │   ├── 01_schema.sql     # Structure: 30 CREATE TABLEs, nothing else
+│   │   ├── 02_seed.sql       # Test data: demo rows, volume, derived backfills
+│   │   ├── 03_logic.sql      # Triggers / procedures / events — empty by design
+│   │   ├── 04_index.sql      # 3 secondary indexes, chosen by measurement
+│   │   └── 05_view.sql       # VehicleServiceStatus
+│   └── queries/
+│       ├── 01_workbench_queries.sql  # 66 queries — run these in Workbench
+│       └── 02_backend_logic.md       # The 9 rules a SELECT cannot express
 ├── backend/
 │   ├── Dockerfile
 │   ├── requirements.txt      # Python dependencies
@@ -102,18 +106,34 @@ referentially-consistent data to show immediately.
 └── resources/                # Original schema.sql + ER diagram
 ```
 
-### Secondary composite indexes
+### The five init files, and why they are five
 
-[`db/init/04_indexes.sql`](db/init/04_indexes.sql) adds two non-primary,
-composite B-tree indexes based on actual backend query predicates:
+Each answers a different question and changes for a different reason. The
+numbers are execution order, dictated by dependency:
 
-- `IX_VehicleAssignment_Vehicle_Period (VehicleId, StartDatetime, EndDatetime)`
-  speeds up assignment-overlap validation.
-- `IX_SafetyEvent_Timestamp_Driver (EventTimestamp, DriverId)` speeds up the
-  date-range scan used when rebuilding monthly driver safety scores.
+| File | Holds | Why it sits there |
+| --- | --- | --- |
+| `01_schema.sql` | 30 `CREATE TABLE`s | Everything depends on it |
+| `02_seed.sql` | Demo rows → generated volume → derived backfills | Needs tables; the backfills read the two sections above them |
+| `03_logic.sql` | Triggers / procedures / events | **Empty by design.** After the seed, so a future trigger would not fire on data that predates it |
+| `04_index.sql` | 3 secondary indexes | After the data: building an index is free on an empty table, *maintaining* one costs on every insert |
+| `05_view.sql` | `VehicleServiceStatus` | Needs tables, not rows. Kept out of the schema so a view can be rewritten without touching the model |
 
-The equality/range columns come first so MySQL can use the indexes' leftmost
-prefix instead of scanning the full tables.
+### Secondary indexes
+
+[`db/init/04_index.sql`](db/init/04_index.sql) holds three, each kept only
+because a benchmark at ~256 000 rows showed it earns its permanent write cost:
+
+| Index | Rows examined | Time |
+| --- | --- | --- |
+| `IX_SafetyEvent_Timestamp_Driver (EventTimestamp, DriverId)` | 255 498 → 52 | 421 → 12 ms |
+| `IX_TrainingSession_Type_Status (SessionType, SessionStatus)` | 254 290 → 11 146 | 102 → 16 ms |
+| `IX_DriverCertification_Expiry (ExpiryDate)` | 255 960 → 3 251 | 74 → 13 ms |
+
+InnoDB already indexes all 46 foreign key columns, so the starting position is
+not "no indexes" — adding one on a FK duplicates an existing B-tree. Six further
+candidates were built, measured and rejected; the file records each with its
+numbers, including one that halves rows examined and is *slower* for it.
 
 ---
 

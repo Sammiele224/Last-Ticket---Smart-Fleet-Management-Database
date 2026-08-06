@@ -1,0 +1,104 @@
+-- ===========================================================================
+--  03_logic.sql — STORED PROGRAM CODE (triggers, procedures, events)
+-- ===========================================================================
+--
+--  This file is intentionally empty of executable statements.
+--
+--  It exists anyway, and it is numbered third for a reason that only matters
+--  once something IS added to it. Read on before writing a trigger here.
+--
+--  ---------------------------------------------------------------------------
+--  WHY IT IS EMPTY
+--  ---------------------------------------------------------------------------
+--
+--  The system has nine business rules. Exactly one of them is enforced by the
+--  database, and it is a CONSTRAINT rather than a trigger — declared inline on
+--  IncidentReview in 01_schema.sql:
+--
+--      SupersededAt   DATETIME NULL,
+--      IsCurrent      BOOLEAN AS (SupersededAt IS NULL OR NULL) STORED,
+--      CONSTRAINT UQ_IncidentReview_Current UNIQUE (SafetyEventId, IsCurrent),
+--
+--  "One live review per incident, unlimited superseded ones." A UNIQUE index
+--  ignores NULLs, so the constraint permits any number of retired reviews and
+--  exactly one current. It needs no procedural code, and being declarative it
+--  cannot be bypassed, cannot drift, and cannot fail halfway.
+--
+--  The other eight live in backend/app/rules.py. That was a decision, recorded
+--  as D-5, and the reasoning is worth keeping next to the empty file rather
+--  than only in the minutes:
+--
+--  1. THE RULES SPAN MORE THAN ONE ROW'S WORTH OF CONTEXT.
+--     "A driver must hold every certification the vehicle's category requires,
+--     valid on the day of the assignment" reads four tables and is a relational
+--     division — NOT EXISTS inside NOT EXISTS. A trigger could run it, but the
+--     rule is not about the row being inserted; it is about the world the row
+--     is entering.
+--
+--  2. A TRIGGER CANNOT TALK TO THE PERSON WHO BROKE THE RULE.
+--     SIGNAL SQLSTATE returns a string. The application returns
+--     "Tran Thi Binh is missing the certification required for this vehicle
+--     category: Class E License" — naming the driver, the rule and the
+--     remedy. A rule nobody can act on is a rule that gets worked around.
+--
+--  3. SPLITTING ONE RULE ACROSS TWO LAYERS IS WORSE THAN EITHER LAYER ALONE.
+--     Several rules have to run on create AND on update, and some write a side
+--     effect (a critical safety event opens a review and suspends the driver).
+--     Half in SQL and half in Python means two places to read, two to change,
+--     and a guarantee they will disagree eventually.
+--
+--  4. AN UNTESTED TRIGGER IS WORSE THAN A DOCUMENTED LIMITATION.
+--     D-5 was deferred three times and then resolved by default: a schema
+--     change this late cannot be re-tested properly.
+--
+--  The honest cost, stated plainly: the API is not the only way in. A direct
+--  INSERT from MySQL Workbench bypasses all eight. That is why
+--  db/queries/01_workbench_queries.sql section 6 exists — Q60 to Q66 cannot
+--  RUN a rule, but they can prove one held, and each returns 0 on healthy data.
+--  db/queries/02_backend_logic.md documents all eight with their code.
+--
+--  ---------------------------------------------------------------------------
+--  IF YOU DO ADD A TRIGGER: WHY THIS FILE IS NUMBERED 03, AFTER THE SEED
+--  ---------------------------------------------------------------------------
+--
+--  Triggers fire on the rows written after they are created, so placing this
+--  file after 02_seed.sql means the seed does NOT fire them.
+--
+--  That is deliberate and not laziness. The seed deliberately contains nine
+--  rows that violate the certification rules (see 02_seed.sql). They are there
+--  because they are the honest state of a fleet whose rules arrived after its
+--  data. Creating a trigger before the seed would either reject those rows —
+--  losing the case the audit queries exist to demonstrate — or force the seed
+--  to be sanitised into something that proves nothing.
+--
+--  Creating it after means new writes are guarded and history is left alone,
+--  which is exactly how the backend validators already behave. Same policy,
+--  same file order.
+--
+--  Boilerplate for whoever needs it. DELIMITER is a client instruction, not
+--  SQL: it tells the mysql client to stop treating ; as end-of-statement so
+--  the body can contain semicolons.
+--
+--      DELIMITER $$
+--
+--      CREATE TRIGGER TRG_<Table>_<Event>
+--      BEFORE INSERT ON <Table>
+--      FOR EACH ROW
+--      BEGIN
+--        IF <condition> THEN
+--          SIGNAL SQLSTATE '45000'
+--            SET MESSAGE_TEXT = 'message the person filling in the form will read';
+--        END IF;
+--      END$$
+--
+--      DELIMITER ;
+--
+--  Scheduled work (EVENT) would also belong here — for example recalculating
+--  safety scores monthly. It is not used: scores are rebuilt explicitly through
+--  POST /api/safety-scores/recalculate, so that one late-arriving event cannot
+--  silently rewrite a month that has already been reported on. An event
+--  scheduler running unattended would do precisely that.
+-- ===========================================================================
+
+-- No stored program code. See above.
+SELECT 'No triggers, procedures or events by design — see 03_logic.sql' AS Note;

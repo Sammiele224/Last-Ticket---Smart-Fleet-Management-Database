@@ -111,9 +111,16 @@ function editJob() {
         options: lookups.vehicles.rows.map((v) => ({ value: v.VehicleId, label: v.RegistrationNumber })) },
       { name: "WorkshopId", label: "Workshop", type: "select", valueType: "number", required: true, disabled: workshopLocked,
         options: lookups.workshops.rows.map((w) => ({ value: w.WorkshopId, label: w.WorkshopName })) },
+      { name: "Priority", label: "Priority", type: "select", required: true,
+        hint: "How badly the vehicle needs this work — separate from how long the job has been open.",
+        options: ["Urgent", "High", "Normal", "Low"].map((value) => ({ value, label: value })) },
       { name: "OpenedDate", label: "Opened", type: "datetime-local", required: true },
       { name: "ClosedDate", label: "Closed", type: "datetime-local", nullable: true },
-      { name: "DowntimeHours", label: "Downtime (hours)", type: "number", min: 0, step: 0.5, nullable: true },
+      // Shown, not asked for: rules.after_update_maintenance_job derives it from
+      // Opened and Closed whenever the job is closed, so anything typed here
+      // would be silently overwritten. Disabled fields are not submitted.
+      { name: "DowntimeHours", label: "Downtime (hours)", type: "number", disabled: true,
+        hint: "Derived from Opened and Closed when the job is closed." },
       { name: "TotalCost", label: "Total cost (₫)", type: "number", min: 0, step: 1000, nullable: true },
     ],
     async onSaved(updated) {
@@ -426,11 +433,11 @@ function wireCloseJob() {
     const submitBtn = e.target.querySelector('button[type="submit"]');
     submitBtn.disabled = true;
     try {
-      const downtime = document.getElementById("close-downtime").value;
       const cost = document.getElementById("close-cost").value;
+      // DowntimeHours is deliberately not sent: rules.after_update_maintenance_job
+      // derives it from OpenedDate and ClosedDate on the row itself.
       const updated = await API.put(`/api/maintenance-jobs/${job.JobId}`, {
         ClosedDate: MNT.nowLocalSql(),
-        DowntimeHours: downtime === "" ? null : Number(downtime),
         TotalCost: cost === "" ? null : Number(cost),
       });
       job = updated;
@@ -458,7 +465,11 @@ function wireCloseJob() {
 
 function openCloseJob() {
   const modal = document.getElementById("close-job-modal");
-  document.getElementById("close-downtime").value = Math.floor(MNT.hoursSince(job.OpenedDate));
+  // Preview only. The authoritative figure is computed server-side at the
+  // moment of closing, so this shows what that will be rather than collecting it.
+  const hours = MNT.hoursSince(job.OpenedDate);
+  document.getElementById("close-downtime-preview").textContent =
+    `${hours.toFixed(2)} hrs (open since ${MNT.formatDateTime(job.OpenedDate)})`;
   document.getElementById("close-cost").value = job.TotalCost ?? "";
   document.getElementById("close-job-error").hidden = true;
   MNT.openModal(modal);

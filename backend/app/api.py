@@ -58,6 +58,8 @@ POLICY: dict[str, dict] = {
     "Vehicle": {
         "read": ALL_ROLES, "write": {ADMIN, DEPOT_MGR},
         "scope": {DEPOT_MGR: "DepotId"},
+        "after_create": rules.after_create_vehicle,
+        "after_update": rules.after_update_vehicle,
     },
     "Workshop": {
         "read": ALL_ROLES, "write": {ADMIN, DEPOT_MGR},
@@ -67,6 +69,10 @@ POLICY: dict[str, dict] = {
         "read": {ADMIN, AUDITOR, DEPOT_MGR, SAFETY, DRIVER},
         "write": {ADMIN, DEPOT_MGR},
         "scope": {DEPOT_MGR: "DepotId", DRIVER: "DriverId"},
+        "after_create": rules.after_create_driver,
+        "after_update": rules.after_update_driver,
+        "validate_delete": rules.validate_driver_delete,
+        "before_delete": rules.before_delete_driver,
     },
     "Mechanic": {
         "read": {ADMIN, AUDITOR, WORKSHOP_MGR, MECHANIC},
@@ -120,6 +126,8 @@ POLICY: dict[str, dict] = {
     "MaintenanceJob": {
         "read": {ADMIN, AUDITOR, WORKSHOP_MGR}, "write": {ADMIN, WORKSHOP_MGR},
         "scope": {WORKSHOP_MGR: "WorkshopId"},
+        "after_create": rules.after_create_maintenance_job,
+        "after_update": rules.after_update_maintenance_job,
     },
     "MaintenanceActivity": {"read": {ADMIN, AUDITOR, WORKSHOP_MGR}, "write": {ADMIN, WORKSHOP_MGR}, "scope": {}},
     "ActivityAssignment": {
@@ -304,6 +312,29 @@ def recalculate_safety_scores(
         return rules.recalculate_month(conn, year, month, driver_id)
 
 
+@router.get("/drivers/{driver_id}/deletion-impact", tags=["Driver"],
+            summary="What deleting this driver would destroy")
+def driver_deletion_impact(driver_id: int, current=Depends(get_current_user)):
+    """Preflight for the delete button.
+
+    Registered before the generic routes so it is not swallowed by
+    /drivers/{item_id}. Read-only, and gated on the same permission as the
+    delete it describes — telling someone what they are not allowed to do is
+    itself a disclosure.
+    """
+    policy = POLICY["Driver"]
+    if not _can(current["RoleName"], policy["write"]):
+        _forbid()
+    with engine.connect() as conn:
+        row = _fetch_row(conn, "Driver", policy, driver_id)
+        if row is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+        scope = _scope_for("Driver", policy, current)
+        if scope and row.get(scope[0]) != scope[1]:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+        return rules.driver_deletion_impact(conn, driver_id)
+
+
 def _list(table: str, limit: int, offset: int, current: dict):
     policy = POLICY[table]
     if not _can(current["RoleName"], policy["read"]):
@@ -413,6 +444,12 @@ def _update(table: str, item_id: str, payload: dict, current: dict):
                 {**data, "__id": item_id},
             )
             row = _fetch_row(conn, table, policy, item_id)
+            # Same transaction, and it receives BOTH sides of the edit: a hook
+            # that reacts to a change (a depot transfer, a job being closed)
+            # cannot see what changed from the new row alone.
+            if "after_update" in policy:
+                policy["after_update"](conn, existing, row)
+                row = _fetch_row(conn, table, policy, item_id)
     except IntegrityError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, f"Constraint violation: {e.orig}")
     except SQLAlchemyError as e:
@@ -435,6 +472,15 @@ def _delete(table: str, item_id: str, current: dict):
                 current_scope = _fetch_scope_value(conn, table, item_id, scope[0])
                 if current_scope != scope[1]:
                     raise HTTPException(status.HTTP_403_FORBIDDEN, "Outside your scope")
+            # Both hooks run inside the delete's own transaction. validate_delete
+            # refuses rows whose children would be cascaded away silently — the
+            # database cannot express "cascade, but only when there is nothing
+            # worth keeping". before_delete tidies up references the FKs would
+            # otherwise leave in a half-state.
+            if "validate_delete" in policy:
+                policy["validate_delete"](conn, existing)
+            if "before_delete" in policy:
+                policy["before_delete"](conn, existing)
             conn.execute(text(f"DELETE FROM `{table}` WHERE `{pk}` = :id"), {"id": item_id})
     except IntegrityError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, f"Cannot delete, referenced by other records: {e.orig}")
