@@ -4,10 +4,22 @@ Everything done and checked in one pass over the repository, in the order it
 happened. Written so a teammate or a marker can follow what changed, why, and
 what was measured rather than assumed.
 
-**Branch:** `Bngoc` → merged to `main` via PR #7 (`96d7781`)
-**Commits:** 6 · **25 files** changed · +11 465 / −9 603 lines
+**Branch:** `Bngoc` (first six commits merged to `main` via PR #7, `96d7781`)
+**Commits:** 12 · **29 files** changed · +12 734 / −9 606 lines
 **Every claim below was verified against a database rebuilt from empty**
 (`docker compose down -v && docker compose up -d`), not read off the source.
+
+### The short version
+
+| | |
+|---|---|
+| **1 P0 bug** | Every `Critical` safety event failed with HTTP 400. The rule it triggers had therefore never run. |
+| **3 audit gaps closed** | Depot history, job close / downtime, penalty conditions |
+| **2 brief requirements with no way in** | Predictive alerts could not be created from the UI; a suspended driver could not be reinstated |
+| **1 access gap** | Mechanics could not read maintenance history |
+| **4 questions the brief asks that nothing answered** | Q66, Q67, Q68, Q69 |
+| **1 concurrency hole** | The row lock the docs described did not exist. Two dispatchers could double-book a vehicle. |
+| **Deliverables restructured** | `db/init` into 5 files by concern; `db/queries` into 3 by what can answer what |
 
 ---
 
@@ -254,6 +266,154 @@ The brief's page-13 list, checked one item at a time:
 
 ---
 
+## 3a. Four more things the brief asks for that nothing answered
+
+Found by walking the brief's two "Use of Fleet Database" pages line by line
+against the 66 queries **and** the website, rather than against the queries
+alone — two of the four were missing from the UI, not from the SQL.
+
+| Added | Requirement | Result |
+|---|---|---|
+| **Q67** | *"Drivers operating outside their authorised vehicle categories"* (p.12) | Q47 is the positive form (who **may** drive what) and Q65 **counts** violations for the audit set. Neither names anybody, and the question as the brief asks it is a **list of people**. Three of the four items in that same bullet list already had a query; this one did not. |
+| **Q68** | *"Compare safety trends between depots"* (p.12) | Q10 answers it as a **snapshot**, which is right for "who is worst today" and cannot answer "who is getting worse". Q68 is month-by-month with a `VsPrevMonth` column via `LAG()`. |
+| **Q69** | *"Mechanics need access to … diagnostic records"* (p.13) | Q21 covered the other two things that sentence names. `DiagnosticResult` appeared only in Q38, which is scoped to warranty claims — a billing question, not a diagnostic one. |
+| **Filters** | Filter events by *driver, vehicle, depot, event type, severity, date range* (p.12) | Four of six existed. Added **depot** and an inclusive **From/To** range, plus a Clear button once six controls can be set at once. |
+
+Two details worth keeping:
+
+- **Q67 judges against the day the assignment started**, not today. A
+  certification that lapsed last week does not retrospectively make last year's
+  driving unauthorised. Its status column separates *ON THE ROAD NOW* from
+  *Booked* and *Past* — one is a phone call, the other is paperwork. It returns
+  2 assignments carrying 3 missing certifications, which reconciles with Q65's
+  count of 3.
+- **Q68 uses today's headcount, not that month's.** `DriverDepotHistory` could
+  give the historical figure and deliberately is not used: a depot's size moves
+  far more slowly than its incident rate, and a moving denominator makes a trend
+  unreadable.
+
+**A mistake caught while writing Q66.** The first draft counted
+`SessionType IN ('Coaching','Retraining')` and reported one driver as having had
+no remedial action. There is no `'Retraining'` type — the four in use are
+Coaching, Remedial, Refresher and Onboarding — and that driver had two
+**Remedial** sessions. Corrected to `('Coaching','Remedial')`, the two that are
+a response to an incident; counting Refresher or Onboarding would report every
+new starter as remediated. The real answer is **19 drivers, 0 without a
+session.**
+
+---
+
+## 3b. Transactions — the Week 8 deliverable that existed only in Python
+
+Found by asking a single question: *does any `.sql` file contain a transaction?*
+
+**None did.** No `START TRANSACTION`, no `COMMIT`, no `ROLLBACK`, no
+`SAVEPOINT`, no `FOR UPDATE` anywhere in the repository's SQL. Every commit in
+the project was a Python `with engine.begin()`. The Week 8 deliverable is
+*"use cases, SQL statements **and transactions"***, and Confluence describes
+four of them by name.
+
+### The serious half: a lock that was documented but never written
+
+Confluence describes **T-1** as *"locks the vehicle row and re-checks before
+inserting"*. There was no `FOR UPDATE` in the codebase at all.
+
+So the overlap check was a plain read inside a transaction:
+
+```
+Dispatcher A                     Dispatcher B
+SELECT ... clash? -> none
+                                 SELECT ... clash? -> none
+INSERT  OK
+                                 INSERT  OK        <- vehicle double-booked
+```
+
+Both ran the same correct Python. Both passed all eight checks. **No amount of
+application code fixes this** — the two processes cannot see each other — and
+MySQL cannot express "no two assignments may overlap" as a constraint, so
+nothing downstream catches it either.
+
+Q64 reports 0 only because nothing has ever run concurrently against this
+database. Exactly the class of defect that stays invisible until the system has
+real users.
+
+**Fixed** with `FOR UPDATE` on the **vehicle** row rather than the assignment
+rows — which is what the documentation says and the easier thing to reason
+about. Every booking for a vehicle must read that row first, so the lock
+serialises them by construction, and it holds when the overlap query matches
+nothing, which is the ordinary case and precisely the one that goes wrong.
+Locking `VehicleAssignment` rows instead would depend on gap-lock behaviour that
+varies with the index and the isolation level (this database runs
+`REPEATABLE-READ`, where a plain `SELECT` takes no locks at all).
+
+> Verified: the lock costs nothing on the happy path — a valid booking still
+> returns **201**, and an overlapping one still returns **400** with
+> *"29A-12345 is already assigned to Nguyen Van An"*.
+
+### The deliverable half: `db/queries/03_transactions.sql`
+
+T-1 to T-4 as SQL anyone can run: assign a driver, transfer a depot, close a
+job, record a critical event. Each names the `rules.py` function it mirrors,
+each has a `SELECT` before and after so the reader can see what moved, and
+**each ends in `ROLLBACK`** so the file is safe against the demo database.
+
+**T-1 guards both the overlap and the certification inside the `INSERT`**, not
+in a comment above a plain `VALUES`. The first draft did exactly that — and
+created an assignment for a driver whose licence had expired, which is the
+violation Q67 exists to report. A file that demonstrates a rule has to apply it.
+
+Its demo window is nine days wide, and that is deliberate: vehicle 1 is booked
+until 2026-12-31 and driver 1's Standard Licence expires 2027-01-10, so moving
+the date either way trips a different guard.
+
+| Date | Outcome |
+|---|---|
+| 2026-12-05 | BLOCKED — already booked |
+| **2027-01-05** | **assignment created** |
+| 2027-03-02 | BLOCKED — licence expired on the day |
+
+> Verified: all four run clean and leave the database untouched — every table
+> back at its baseline count afterwards.
+
+What `ROLLBACK` **cannot** show is isolation: a single session never observes
+its own lock. The two-connection recipe for watching T-1 block is in that file's
+header.
+
+---
+
+## 3c. Toolbar filters had no shared shape
+
+Raised from a screenshot of the Safety Events filter row. Not a Safety Events
+problem: **`<select>` inside a toolbar had no styling anywhere in
+`maintenance.css`**, so every page that filters looked the same way — three raw
+browser widgets standing next to a styled search box and a styled button.
+
+Fixed once in the stylesheet. Selects, date inputs and toolbar buttons now share
+the pill shape, a 34px height and `.mnt-search`'s padding and font-size. The
+pill is the toolbar's *existing* shape rather than a new one — `.mnt-search` and
+`.mnt-pills` are already 999px and appear on more pages than anything else, so
+the selects join them instead of the reverse. Five selects across three pages
+change; selects inside modals are form fields and are untouched.
+
+Two things the row was **missing** rather than mis-styling:
+
+- A filter that *is* filtering now looks different from one that is not.
+  Without it a narrowed list has no visible cause, and *"where did my rows go"*
+  is a question the page cannot answer.
+- The subtitle said *"5 events this week · 1 critical"*, which describes the
+  whole dataset and therefore stops describing the screen the moment a filter is
+  on. It now appends *"showing N of M"* while filtered — which is also what
+  gives the Clear button a visible purpose.
+
+**One trap worth recording:** these pages load `colors.css` and
+`maintenance.css` but **not** `styles.css`, so the `* { box-sizing: border-box }`
+reset in that file does not reach them. A bare `height: 34px` on a padded,
+bordered control comes out at **49px** here and would have broken the exact
+alignment the change exists to create. Caught before committing; every height in
+the block now sets `box-sizing` explicitly with the reason beside it.
+
+---
+
 ## 4. Index work — measured, not guessed
 
 Two steps, because the first alone was wrong once.
@@ -344,12 +504,13 @@ License"*. The honest cost is stated too: a direct `INSERT` from Workbench
 bypasses all eight. `DELIMITER` boilerplate is included so adding one later is
 filling in a blank, not rediscovering the shape.
 
-### `db/queries/` — the deliverable split in two
+### `db/queries/` — the deliverable split by what can answer what
 
 | File | Holds |
 |---|---|
 | `01_workbench_queries.sql` | **69 queries.** Paste into MySQL Workbench, execute, read the answer. No application needed. |
-| `02_backend_logic.md` | **9 rules.** Each with what it decides, why it cannot be a `SELECT` or a constraint, the code, the SQL inside it, the file and line, and how to trigger it on the web. |
+| `02_backend_logic.md` | **10 rules.** Each with what it decides, why it cannot be a `SELECT` or a constraint, the code, the SQL inside it, the file and line, and how to trigger it on the web. |
+| `03_transactions.sql` | **4 transactions**, T-1 to T-4, as runnable SQL. Each ends in `ROLLBACK`, so the file runs against the demo database without changing it. |
 
 The line is **not** "hard queries versus easy queries". A `SELECT` answers a
 question about rows that already exist and changes nothing. A rule reads several
@@ -404,17 +565,33 @@ hidden by deleting them — and they are what makes the audit query worth having
 
 ## 7. Still open
 
+### Closed
+
+**G2** depot history · **G3** job close and derived downtime · **G6** penalty
+conditions · the critical-event bug · the predictive-alert create form · the
+suspension with no way out · mechanic read access · Q66–Q69 · the safety-event
+filters · toolbar styling · the T-1 row lock and the transactions file.
+
+### Open, by decision
+
 | | Item | Severity | Position |
 |---|---|---|---|
 | **G1** | No parts / inventory / supplier tables | — | **Not a defect.** Brief *extension* task, formally dropped as decision D-3. Q41 and Q42 prove the absence rather than omitting the questions. |
-| **G4** | Alert → job conversion is not atomic | minor | Two API calls. If the second fails, an alert reads `Acknowledged` while its job exists. Low impact: the join is on `MaintenanceJob.AlertId`, written first. |
-| **G7** | Service intervals are not versioned | minor | `VehicleCategory.ServiceIntervalKm/Days` are plain columns. Changing one re-judges every past service position against a rule that did not exist then. `SafetyEventPenaltyRule` does this correctly; this is the same kind of fact and does not. Not fixed: it changes a view four pages depend on, and D-5's reasoning applies — an untested change is worse than a documented limitation. |
-| **G5** | Nothing distinguishes a licence from a certification | minor | The schema has no `CertificationType`, so Q3 has to spell the licence names out. One column would fix it. |
+| **G5** | Nothing distinguishes a licence from a certification | — | **Closed by decision.** Read as "both live in `Certification`", the project still satisfies every requirement the brief states; Q3 spells the licence names out instead. |
 | **G8** | Alert thresholds not modelled | scope | Defensible — the brief says telemetry is *"processed by external systems"*, so thresholds live in the diagnostics equipment. The consequence is still real: loosen a threshold and older alerts cannot be told from newer ones. |
 
-Fixed and closed: **G2** (depot history), **G3** (job close and downtime),
-**G6** (penalty rules), plus the predictive-alert create form and the
-critical-event bug.
+### Open, and genuinely outstanding
+
+| | Item | Severity | Position |
+|---|---|---|---|
+| **G4** | Alert → job conversion is not atomic | minor | Two API calls. If the second fails, an alert reads `Acknowledged` while its job exists. Low impact: the join is on `MaintenanceJob.AlertId`, written first. |
+| **G7** | Service intervals are not versioned | minor | `VehicleCategory.ServiceIntervalKm/Days` are plain columns. Changing one re-judges every past service position against a rule that did not exist then. `SafetyEventPenaltyRule` does this correctly; this is the same kind of fact and does not. Not fixed: it changes a view four pages depend on, and D-5's reasoning applies — an untested change is worse than a documented limitation. |
+| **B1** | `High` events do not open a review automatically | **worth fixing** | The brief (p.6) says *"High **or** Critical events will automatically trigger a review"*. `after_create_safety_event` fires on Critical only. ~5 lines — change the severity test, keeping the *suspension* on Critical alone, since only that is what the brief makes a driver inactive for. |
+| **B2** | `Vehicle.Status` has no `Out of Service` | minor | The brief names six states; `CHK_Vehicle_Status` allows five. `Active` and `Under Maintenance` were also renamed to `In Use` and `Maintenance` without the rename being recorded. Changing the domain now touches `UNASSIGNABLE_VEHICLE_STATUS` and several frontend tabs. |
+| **B3** | Service bays not modelled | scope | *"Each workshop contains multiple service bays"* (p.11). Descriptive text; nothing in the brief's requirement lists depends on it. |
+
+**B1 is the one worth doing** if there is time — it is a plain-English sentence
+in the brief, and the fix is one condition.
 
 ---
 
@@ -435,16 +612,23 @@ Week 9 page's empty results table.
 
 ## 9. Commits
 
-| Commit | Title |
-|---|---|
-| `578659c` | Fold the db/init migrations into the schema and fix the critical-event bug |
-| `cbc0a35` | Close the depot-history, job-close and penalty-rule gaps; index by measurement |
-| `f43b722` | Move indexes into their own file and cut nine down to three |
-| `df0e71d` | Split the deliverable in two: what SQL can answer, and what it cannot |
-| `1a02f9b` | Add the create-alert form, and close the gaps found checking five requirements |
-| `b976258` | Finalize db/init as five files, one per concern |
+| # | Commit | Title |
+|---|---|---|
+| 1 | `578659c` | Fold the db/init migrations into the schema and fix the critical-event bug |
+| 2 | `cbc0a35` | Close the depot-history, job-close and penalty-rule gaps; index by measurement |
+| 3 | `f43b722` | Move indexes into their own file and cut nine down to three |
+| 4 | `df0e71d` | Split the deliverable in two: what SQL can answer, and what it cannot |
+| 5 | `1a02f9b` | Add the create-alert form, and close the gaps found checking five requirements |
+| 6 | `b976258` | Finalize db/init as five files, one per concern |
+| 7 | `d132a13` | Add WORK_RECAP.md — the audit, the fixes and what is still open |
+| 8 | `c2dfe5f` | Give the critical-event suspension a way out, and let mechanics read job history |
+| 9 | `cbe451c` | Add the last four brief requirements that had no query or no control |
+| 10 | `be09724` | Give toolbar filters one shape instead of three |
+| 11 | `fea4bfb` | Lock the vehicle row in T-1, and write the four transactions as runnable SQL |
+| 12 | `eded281` | Index 03_transactions.sql in the README tree and the coverage matrix |
 
-All six are on `main` via PR #7 (`96d7781`).
+Commits 1–6 are on `main` via PR #7 (`96d7781`). **7–12 are on `Bngoc` and not
+yet merged** — they need a second PR before submission.
 
 ---
 
@@ -458,6 +642,10 @@ docker compose down -v && docker compose up -d
 docker exec -i fleet_db mysql -ufleet -pfleetpass LogisticsCompanyDB \
   < db/queries/01_workbench_queries.sql
 
+# The four transactions — safe to run, every one ends in ROLLBACK
+docker exec -i fleet_db mysql -ufleet -pfleetpass \
+  < db/queries/03_transactions.sql
+
 # The rules a query cannot express — needs the app
 #   http://localhost:8080        the web app
 #   http://localhost:8000/docs   Swagger, for the API directly
@@ -468,6 +656,20 @@ Related documents:
 | File | What it holds |
 |---|---|
 | `COVERAGE_MATRIX.md` | Every business question and use case → what answers it, at which layer |
-| `db/queries/02_backend_logic.md` | The nine rules, with code, embedded SQL and file:line |
+| `db/queries/02_backend_logic.md` | The ten rules, with code, embedded SQL and file:line |
+| `db/queries/03_transactions.sql` | T-1 to T-4, each naming the `rules.py` function it mirrors |
 | `BUSINESS_RULES_IMPLEMENTED.md` | The rules as implemented, and the layer each sits at |
 | `DB_3NF_NULL_REVIEW.md` | Normalisation and null-semantics review |
+
+---
+
+## 11. If there is time before submission
+
+In the order I would do them:
+
+1. **Merge `Bngoc` to `main`** — six commits of work are not on the main branch.
+2. **Fix the three Confluence drifts in §8.** They are submitted documents and
+   the drift is easier to correct than to explain.
+3. **Paste §4's benchmark numbers into the Week 9 page.** That table is empty,
+   the work is done, and it is Confluence's own outstanding LT-67.
+4. **B1** — make `High` events open a review, per the brief's sentence. ~5 lines.
