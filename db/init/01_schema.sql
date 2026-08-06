@@ -36,6 +36,10 @@
 --  impossible to delete.
 -- ===========================================================================
 
+DROP DATABASE IF EXISTS LogisticsCompanyDB;
+CREATE DATABASE LogisticsCompanyDB;
+USE LogisticsCompanyDB;
+
 CREATE TABLE Depot (
   DepotId        INT AUTO_INCREMENT PRIMARY KEY,
   DepotName      VARCHAR(255) NOT NULL,
