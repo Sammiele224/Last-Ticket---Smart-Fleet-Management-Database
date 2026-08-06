@@ -1,8 +1,8 @@
 # PART 2 of 2 — what plain SQL cannot answer
 
-The companion to `db/queries/01_workbench_queries.sql`. That file holds 65
+The companion to `db/queries/01_workbench_queries.sql`. That file holds 66
 queries that run in MySQL Workbench and answer a question. This file holds the
-eight behaviours that **cannot be run from Workbench at all** — you have to go
+ten behaviours that **cannot be run from Workbench at all** — you have to go
 through the web app or the API to see them happen.
 
 ## Why the split is not "hard queries vs easy queries"
@@ -209,6 +209,50 @@ columns:
 
 `OperationalStatus = 'Suspended'` is set, because that is what actually blocks
 assignments. Marking someone `Inactive` would say they had left the company.
+
+### Coming back off suspension
+
+The brief does not stop at imposing it: the driver is blocked *"until the review
+has been completed **or** he completes the safety training"*. Two independent
+routes back, and the OR is the brief's own.
+
+**Files:** `rules.after_update_incident_review()` (line 505),
+`rules.after_update_training_session()` (line 536)
+**Wired:** `api.py` — `after_update` on both `IncidentReview` and `TrainingSession`
+
+```python
+# Review route — guarded on nothing ELSE holding the driver.
+outstanding = _scalar(conn, """
+    SELECT COUNT(*)
+    FROM IncidentReview  r
+    JOIN SafetyEvent     e ON e.SafetyEventId = r.SafetyEventId
+    JOIN SeverityLevel   s ON s.SeverityId    = e.SeverityId
+    WHERE e.DriverId       = :d
+      AND s.SeverityName   = 'Critical'
+      AND r.SupersededAt IS NULL
+      AND r.ReviewStatus  <> 'Completed'
+""", d=driver_id) or 0
+if outstanding == 0:
+    _reinstate(conn, driver_id)
+```
+
+A driver can collect two critical events; closing the first must not put them
+back on the road while the second is open. Superseded reviews are excluded — a
+retired finding is not outstanding work.
+
+The training route is deliberately **not** guarded on the review, because the
+brief joins them with OR. Only `Coaching` and `Remedial` count: `Refresher` and
+`Onboarding` are routine, and finishing induction should not end a safety
+suspension.
+
+Only `OperationalStatus` is touched. A driver whose score is ≤ 50 is still
+refused by `validate_vehicle_assignment` — a different rule, checked separately,
+and lifting one must not quietly lift the other.
+
+> Verified: review completed → `Eligible`. Two critical events, close one →
+> still `Suspended`; close both → `Eligible`. Training completed with the review
+> still `Pending` → `Eligible`. An `Onboarding` session completed → still
+> `Suspended`.
 
 ### The half that *is* a database constraint
 
@@ -600,6 +644,7 @@ scoped role with no scope).
 | 7 | Job open/close, derived downtime | `rules.py:392, 407` | Jobs → create / Close job |
 | 8 | Driver deletion guard | `rules.py:289` | Drivers → delete |
 | 9 | Login and row scoping | `auth.py:68`, `api.py:338` | log in as any scoped role |
+| 10 | Lifting the suspension (review **or** training completed) | `rules.py:505, 536` | Incident Reviews → Completed, or Training → Completed |
 
 **One of the nine is a database constraint** — `UQ_IncidentReview_Current`, the
 "one live review per event" half of #3. It is the only rule here that Workbench

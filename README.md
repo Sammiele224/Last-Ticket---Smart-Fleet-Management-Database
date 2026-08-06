@@ -81,8 +81,9 @@ referentially-consistent data to show immediately.
 │   │   ├── 04_index.sql      # 3 secondary indexes, chosen by measurement
 │   │   └── 05_view.sql       # VehicleServiceStatus
 │   └── queries/
-│       ├── 01_workbench_queries.sql  # 66 queries — run these in Workbench
-│       └── 02_backend_logic.md       # The 9 rules a SELECT cannot express
+│       ├── 01_workbench_queries.sql  # 69 queries — run these in Workbench
+│       ├── 02_backend_logic.md       # The 10 rules a SELECT cannot express
+│       └── 03_transactions.sql       # T-1..T-4, runnable, each ends in ROLLBACK
 ├── backend/
 │   ├── Dockerfile
 │   ├── requirements.txt      # Python dependencies

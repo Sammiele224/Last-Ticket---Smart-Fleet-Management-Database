@@ -105,10 +105,16 @@ POLICY: dict[str, dict] = {
         "scope": {DEPOT_MGR: "DepotId", DRIVER: "DriverId"},
         "after_create": rules.after_create_safety_event,
     },
-    "IncidentReview": {"read": {ADMIN, AUDITOR, SAFETY}, "write": {ADMIN, SAFETY}, "scope": {}},
+    # Both carry after_update because completing either one is a route back from
+    # the suspension a critical event imposed — the brief joins them with OR.
+    "IncidentReview": {
+        "read": {ADMIN, AUDITOR, SAFETY}, "write": {ADMIN, SAFETY}, "scope": {},
+        "after_update": rules.after_update_incident_review,
+    },
     "TrainingSession": {
         "read": {ADMIN, AUDITOR, SAFETY, DRIVER}, "write": {ADMIN, SAFETY},
         "scope": {DRIVER: "DriverId"},
+        "after_update": rules.after_update_training_session,
     },
     "DriverSafetyScore": {
         "read": {ADMIN, AUDITOR, SAFETY, DRIVER}, "write": {ADMIN, SAFETY},
@@ -123,13 +129,24 @@ POLICY: dict[str, dict] = {
     },
     "PredictiveAlert": {"read": {ADMIN, AUDITOR, WORKSHOP_MGR, DEPOT_MGR}, "write": {ADMIN, WORKSHOP_MGR}, "scope": {}},
 
+    # MECHANIC reads both, and deliberately UNSCOPED. The brief: "Mechanics need
+    # access to vehicle maintenance history, diagnostic records, previous repair
+    # information." Scoping those to the mechanic's own workshop would hide
+    # precisely what makes them useful — a vehicle that has moved depot carries
+    # its repair history with it, and "has this fault come back?" is a question
+    # about the vehicle, not about who happens to be holding it today.
+    # Write stays with the workshop manager; a mechanic reads, and records their
+    # labour through ActivityAssignment below.
     "MaintenanceJob": {
-        "read": {ADMIN, AUDITOR, WORKSHOP_MGR}, "write": {ADMIN, WORKSHOP_MGR},
+        "read": {ADMIN, AUDITOR, WORKSHOP_MGR, MECHANIC}, "write": {ADMIN, WORKSHOP_MGR},
         "scope": {WORKSHOP_MGR: "WorkshopId"},
         "after_create": rules.after_create_maintenance_job,
         "after_update": rules.after_update_maintenance_job,
     },
-    "MaintenanceActivity": {"read": {ADMIN, AUDITOR, WORKSHOP_MGR}, "write": {ADMIN, WORKSHOP_MGR}, "scope": {}},
+    "MaintenanceActivity": {
+        "read": {ADMIN, AUDITOR, WORKSHOP_MGR, MECHANIC}, "write": {ADMIN, WORKSHOP_MGR},
+        "scope": {},
+    },
     "ActivityAssignment": {
         "read": {ADMIN, AUDITOR, WORKSHOP_MGR, MECHANIC}, "write": {ADMIN, WORKSHOP_MGR},
         "scope": {MECHANIC: "MechanicId"},

@@ -9828,6 +9828,9 @@ WHERE j.ClosedDate IS NULL
     JOIN ActivityType t ON t.ActivityTypeId = a.ActivityTypeId
     WHERE a.JobId = j.JobId AND t.ActivityTypeName = 'Emergency Repair');
 
+
+SET SQL_SAFE_UPDATES = 0;
+
 -- ---------------------------------------------------------------------------
 -- 3. Downtime is derived, never typed
 -- ---------------------------------------------------------------------------
@@ -9860,6 +9863,9 @@ UPDATE Vehicle v SET v.Status = 'Available'
 WHERE v.Status = 'Maintenance'
   AND NOT EXISTS (SELECT 1 FROM MaintenanceJob j
                   WHERE j.VehicleId = v.VehicleId AND j.ClosedDate IS NULL);
+
+
+SET SQL_SAFE_UPDATES = 1;
 
 -- ---------------------------------------------------------------------------
 -- 5. Every driver and vehicle has an open depot placement

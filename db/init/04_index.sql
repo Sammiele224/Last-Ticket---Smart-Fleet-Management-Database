@@ -1,7 +1,7 @@
 -- ===========================================================================
 --  04_index.sql — SECONDARY INDEXES
 -- ===========================================================================
---
+
 -- Runs after the seed, and deliberately so: building an index on an empty table
 -- costs nothing, but MAINTAINING one costs on every insert. Loading ~10 000
 -- rows with these already live would pay that cost 10 000 times to reach the
@@ -25,7 +25,7 @@
 -- starts from measurement rather than from reading the WHERE clauses.
 --
 -- Step 1 — find the scans.
---   EXPLAIN FORMAT=JSON over all 66 queries in db/queries/01_workbench_queries.sql,
+--   EXPLAIN FORMAT=JSON over all 69 queries in db/queries/01_workbench_queries.sql,
 --   keeping every access with type = ALL. 25 such scans, across 20 queries.
 --
 -- Step 2 — rank them by selectivity.
