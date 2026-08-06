@@ -306,6 +306,24 @@ body.mnt-body {
 }
 .mnt-modal .mnt-field textarea,
 .mnt-card .mnt-field textarea { resize: vertical; min-height: 4.5rem; }
+/* A labelled date input sitting inline in a toolbar, so "From 01/08" reads as
+   one control rather than as a stray box next to a word. */
+.mnt-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--auth-muted, #6b7280);
+  white-space: nowrap;
+}
+.mnt-range input {
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--auth-line);
+  border-radius: 8px;
+  font: inherit;
+  color: var(--auth-text);
+  background: #fff;
+}
 /* A value the server derives, shown where an input would otherwise sit. Same
    box metrics as an input so the row still lines up, but visibly not editable. */
 .mnt-modal .mnt-field-static,

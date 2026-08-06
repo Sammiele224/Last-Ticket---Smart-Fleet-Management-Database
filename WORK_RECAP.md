@@ -258,7 +258,7 @@ The brief's page-13 list, checked one item at a time:
 
 Two steps, because the first alone was wrong once.
 
-**Step 1 — selectivity.** `EXPLAIN FORMAT=JSON` over all 66 queries, keeping the
+**Step 1 — selectivity.** `EXPLAIN FORMAT=JSON` over all 69 queries, keeping the
 full table scans, then reading the optimiser's own `filtered` estimate: the
 percentage of scanned rows the predicate keeps. Low `filtered` is the case *for*
 an index; high is the case *against*. 25 scans over ≥ 50 rows across 20 queries.
@@ -348,7 +348,7 @@ filling in a blank, not rediscovering the shape.
 
 | File | Holds |
 |---|---|
-| `01_workbench_queries.sql` | **66 queries.** Paste into MySQL Workbench, execute, read the answer. No application needed. |
+| `01_workbench_queries.sql` | **69 queries.** Paste into MySQL Workbench, execute, read the answer. No application needed. |
 | `02_backend_logic.md` | **9 rules.** Each with what it decides, why it cannot be a `SELECT` or a constraint, the code, the SQL inside it, the file and line, and how to trigger it on the web. |
 
 The line is **not** "hard queries versus easy queries". A `SELECT` answers a
@@ -380,7 +380,7 @@ Rebuilt from empty, all five scripts in order, no errors:
 | Secondary indexes | **3** |
 | Triggers / routines | **0** (by design) |
 | Vehicles | **500** |
-| **Coverage queries** | **66 / 66 run clean** |
+| **Coverage queries** | **69 / 69 run clean** |
 
 ### Audit set — each returns 0 on healthy data
 
@@ -454,7 +454,7 @@ All six are on `main` via PR #7 (`96d7781`).
 # Full rebuild from empty — this is what every number above was measured on
 docker compose down -v && docker compose up -d
 
-# The 66 queries, in Workbench or from a shell
+# The 69 queries, in Workbench or from a shell
 docker exec -i fleet_db mysql -ufleet -pfleetpass LogisticsCompanyDB \
   < db/queries/01_workbench_queries.sql
 

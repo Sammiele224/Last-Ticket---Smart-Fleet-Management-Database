@@ -3,7 +3,7 @@
 --  Last Ticket Logistics
 -- ===========================================================================
 --
---  66 queries. Every one of them runs in MySQL Workbench on its own, with no
+--  69 queries. Every one of them runs in MySQL Workbench on its own, with no
 --  application running: open the schema, paste, execute, read the answer.
 --
 --  This is one half of the delivered functionality. The other half is in
@@ -265,6 +265,46 @@ WHERE      COALESCE(dr.Drivers,0) > 0
 ORDER BY   EventsPerDriver DESC;
 
 
+-- Q68 Safety TREND per depot, month by month — the brief's "compare safety
+--     trends between depots" (p.12).
+--
+--     Q10 answers the same question as a snapshot and is the right tool for
+--     "who is worst today". It cannot answer "who is getting worse", which is
+--     what a trend is: a depot sitting at a steady 0.4 events per driver is a
+--     different management problem from one that has climbed from 0.1.
+--
+--     Still normalised per driver, for Q10's reason — a raw count only ever
+--     ranks the biggest depot first. VsPrevMonth is the actual trend column:
+--     positive means deteriorating.
+--
+--     Headcount is today's headcount, not that month's. DriverDepotHistory
+--     could give the historical figure; it is not used here because a depot's
+--     size moves far more slowly than its incident rate, and mixing a moving
+--     denominator into a trend makes the trend unreadable.
+WITH monthly AS (
+  SELECT   dep.DepotId, dep.DepotName,
+           DATE_FORMAT(e.EventTimestamp, '%Y-%m')     AS Month_,
+           COUNT(*)                                   AS Events,
+           SUM(sl.SeverityName IN ('High','Critical')) AS Serious
+  FROM     SafetyEvent   e
+  JOIN     Depot         dep ON dep.DepotId   = e.DepotId
+  JOIN     SeverityLevel sl  ON sl.SeverityId = e.SeverityId
+  GROUP BY dep.DepotId, dep.DepotName, Month_
+),
+headcount AS (
+  SELECT DepotId, COUNT(*) AS Drivers FROM Driver GROUP BY DepotId
+)
+SELECT  m.DepotName, m.Month_, h.Drivers, m.Events, m.Serious,
+        ROUND(m.Events / NULLIF(h.Drivers, 0), 3) AS EventsPerDriver,
+        ROUND(m.Events / NULLIF(h.Drivers, 0)
+              - LAG(m.Events / NULLIF(h.Drivers, 0))
+                  OVER (PARTITION BY m.DepotId ORDER BY m.Month_), 3) AS VsPrevMonth
+FROM       monthly   m
+JOIN       headcount h ON h.DepotId = m.DepotId
+ORDER BY   m.Month_ DESC, EventsPerDriver DESC
+LIMIT 25;
+
+
 -- Q11 Vehicles involved in severe incidents (High or Critical).
 SELECT  v.RegistrationNumber, vc.CategoryName, dep.DepotName,
         COUNT(*) AS SevereEvents, MAX(e.EventTimestamp) AS MostRecent
@@ -513,6 +553,38 @@ ORDER BY   RepeatFaultActivities DESC
 LIMIT 20;
 
 
+-- Q69 DIAGNOSTIC RECORDS for one vehicle — the brief's third thing mechanics
+--     need access to (p.13), beside maintenance history and previous repair
+--     information, both of which Q21 already covers.
+--
+--     DiagnosticResult is the mechanic's written finding: "Pads worn below
+--     3mm", "Belt cracked - 3rd replacement this year". Q38 shows it too, but
+--     only for warranty claims, which is a billing question rather than a
+--     diagnostic one.
+--
+--     Ordered newest first and carrying RepeatFault, because the question a
+--     mechanic actually opens this with is "has anyone seen this before?".
+SELECT  v.RegistrationNumber, v.Manufacturer, v.Model,
+        j.JobId, j.OpenedDate, j.ClosedDate,
+        at.ActivityTypeName,
+        ma.DiagnosticResult,
+        ma.RepeatFault, ma.WarrantyClaim,
+        GROUP_CONCAT(DISTINCT mec.FullName ORDER BY mec.FullName SEPARATOR ', ')
+          AS Mechanics
+FROM       MaintenanceActivity ma
+JOIN       MaintenanceJob      j   ON j.JobId           = ma.JobId
+JOIN       Vehicle             v   ON v.VehicleId       = j.VehicleId
+JOIN       ActivityType        at  ON at.ActivityTypeId = ma.ActivityTypeId
+LEFT JOIN  ActivityAssignment  aa  ON aa.ActivityId     = ma.ActivityId
+LEFT JOIN  Mechanic            mec ON mec.MechanicId    = aa.MechanicId
+WHERE      v.RegistrationNumber = '75A-10196'      -- change to any registration
+  AND      ma.DiagnosticResult IS NOT NULL
+GROUP BY   ma.ActivityId, v.RegistrationNumber, v.Manufacturer, v.Model,
+           j.JobId, j.OpenedDate, j.ClosedDate, at.ActivityTypeName,
+           ma.DiagnosticResult, ma.RepeatFault, ma.WarrantyClaim
+ORDER BY   j.OpenedDate DESC;
+
+
 -- Q31 Workshop workload.
 --     Labour hours reach a workshop only through
 --     ActivityAssignment -> MaintenanceActivity -> MaintenanceJob. Each measure
@@ -745,6 +817,51 @@ WHERE      NOT EXISTS (
                        AND dc.IssueDate <= CURDATE()
                        AND (dc.ExpiryDate IS NULL OR dc.ExpiryDate >= CURDATE())))
 ORDER BY   d.DriverCode, vc.CategoryName
+LIMIT 25;
+
+
+-- Q67 Drivers operating OUTSIDE their authorised vehicle categories — the
+--     brief's fourth "the company also wants to identify" (p.12). The other
+--     three are Q2, Q11 and Q4.
+--
+--     Q47 is the positive form (who MAY drive what) and Q65 counts the
+--     violations for the audit set. Neither names them, and the question as
+--     the brief asks it is a list of people, not a number.
+--
+--     Judged against the day the assignment STARTED, not today: a certification
+--     that lapsed last week does not retrospectively make last year's driving
+--     unauthorised. That is the same rule
+--     rules.validate_vehicle_assignment applies on write, so this reports only
+--     rows that predate it or were written around it.
+--
+--     The status column is what makes this actionable — a driver who is out
+--     RIGHT NOW is a phone call, and one from 2024 is a paperwork exercise.
+SELECT  d.DriverCode, d.FullName, dep.DepotName,
+        v.RegistrationNumber, vc.CategoryName,
+        a.StartDatetime, a.EndDatetime,
+        CASE WHEN NOW() BETWEEN a.StartDatetime AND a.EndDatetime THEN 'ON THE ROAD NOW'
+             WHEN a.StartDatetime > NOW()                         THEN 'Booked'
+             ELSE                                                      'Past'
+        END AS Assignment,
+        GROUP_CONCAT(DISTINCT c.CertificationName
+                     ORDER BY c.CertificationName SEPARATOR ', ') AS MissingCertifications
+FROM       VehicleAssignment          a
+JOIN       Vehicle                    v   ON v.VehicleId       = a.VehicleId
+JOIN       VehicleCategory            vc  ON vc.CategoryId     = v.CategoryId
+JOIN       Driver                     d   ON d.DriverId        = a.DriverId
+JOIN       Depot                      dep ON dep.DepotId       = d.DepotId
+JOIN       VehicleCategoryRequirement r   ON r.CategoryId      = v.CategoryId
+JOIN       Certification              c   ON c.CertificationId = r.CertificationId
+WHERE      NOT EXISTS (
+             SELECT 1 FROM DriverCertification dc
+             WHERE dc.DriverId        = a.DriverId
+               AND dc.CertificationId = r.CertificationId
+               AND dc.IssueDate      <= DATE(a.StartDatetime)
+               AND (dc.ExpiryDate IS NULL OR dc.ExpiryDate >= DATE(a.StartDatetime)))
+GROUP BY   a.AssignmentId, d.DriverCode, d.FullName, dep.DepotName,
+           v.RegistrationNumber, vc.CategoryName, a.StartDatetime, a.EndDatetime
+ORDER BY   FIELD(Assignment, 'ON THE ROAD NOW', 'Booked', 'Past'),
+           a.StartDatetime DESC
 LIMIT 25;
 
 
@@ -996,5 +1113,5 @@ WHERE  NOT EXISTS (SELECT 1 FROM MechanicCertification mc
                      AND (mc.ExpiryDate IS NULL OR mc.ExpiryDate >= CURDATE()));
 
 -- ===========================================================================
---  End. 66 queries.
+--  End. 69 queries.
 -- ===========================================================================

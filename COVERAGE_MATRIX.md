@@ -1,16 +1,16 @@
 # Coverage matrix — what is answerable, and at which layer
 
 Every business question and website use case, mapped to the thing that actually
-answers it, with the layer named. Verified by execution, not by reading: all 66
+answers it, with the layer named. Verified by execution, not by reading: all 69
 queries in `db/queries/01_workbench_queries.sql` were run against a freshly built
-database (`docker compose down -v && docker compose up -d`) and all 66 returned
+database (`docker compose down -v && docker compose up -d`) and all 69 returned
 without error. Row counts quoted below are from that run.
 
 ## The two deliverables this matrix indexes
 
 | File | Holds | How to run it |
 |---|---|---|
-| `db/queries/01_workbench_queries.sql` | 66 queries — everything a `SELECT` can answer | Paste into MySQL Workbench. No application needed. |
+| `db/queries/01_workbench_queries.sql` | 69 queries — everything a `SELECT` can answer | Paste into MySQL Workbench. No application needed. |
 | `db/queries/02_backend_logic.md` | 10 rules — everything a `SELECT` **cannot** | Only through the web app or the API. Each entry has the code, its embedded SQL, and the file and line. |
 
 The split is not "hard queries versus easy queries". A `SELECT` answers a
@@ -398,7 +398,7 @@ set is 0.
 
 Two steps, because the first one alone was wrong once.
 
-**Step 1 — selectivity.** `EXPLAIN FORMAT=JSON` over all 66 queries, keeping the
+**Step 1 — selectivity.** `EXPLAIN FORMAT=JSON` over all 69 queries, keeping the
 full table scans, and reading the optimiser's `filtered` estimate: the
 percentage of scanned rows the predicate keeps. **Low `filtered` is the case for
 an index**; high is the case against. 25 scans over ≥50 rows across 20 queries.

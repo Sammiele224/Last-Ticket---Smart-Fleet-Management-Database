@@ -21,8 +21,15 @@
     </div>
 
     <div class="mnt-toolbar">
+      <!-- The brief (p.12) names six filter dimensions: driver, vehicle, depot,
+           event type, severity and date range. Driver and vehicle are served by
+           the search box; the other four are here. -->
+      <select id="filter-depot"><option value="">All depots</option></select>
       <select id="filter-event-type"><option value="">All event types</option></select>
       <select id="filter-severity"><option value="">All severities</option></select>
+      <label class="mnt-range">From <input id="filter-from" type="date" /></label>
+      <label class="mnt-range">To <input id="filter-to" type="date" /></label>
+      <button type="button" class="mnt-btn mnt-btn-outline mnt-btn-sm" id="filter-clear">Clear</button>
       <div class="mnt-toolbar-spacer"></div>
       <div class="mnt-search">
         🔍 <input id="search" type="text" placeholder="Driver or vehicle" />

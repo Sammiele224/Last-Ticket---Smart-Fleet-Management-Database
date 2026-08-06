@@ -9,6 +9,13 @@ let lookups = null;
 let searchTerm = "";
 let eventTypeFilter = "";
 let severityFilter = "";
+let depotFilter = "";
+// Date range, inclusive at both ends. Held as 'YYYY-MM-DD' strings and compared
+// as strings: EventTimestamp arrives as an ISO-ish string, so slicing the first
+// ten characters gives a date that sorts correctly without constructing a Date
+// per row per keystroke — and without a timezone to get wrong.
+let fromDate = "";
+let toDate = "";
 let canWriteEvents = false;
 let currentUser = null;
 let currentPage = 1;
@@ -40,6 +47,11 @@ async function load() {
 
     populateFilter("filter-event-type", eventTypes.rows, "EventTypeId", "EventTypeName");
     populateFilter("filter-severity", severities.rows, "SeverityId", "SeverityName");
+    // A Depot Manager and a Driver are already scoped to one depot server-side,
+    // so a depot chooser would offer them a single option or an empty result.
+    populateFilter("filter-depot", depots.rows, "DepotId", "DepotName");
+    const depotFilterEl = document.getElementById("filter-depot");
+    depotFilterEl.hidden = depots.rows.length < 2;
 
     canWriteEvents = canWrite;
     document.getElementById("new-event-btn").hidden = !canWrite;
@@ -63,10 +75,22 @@ function populateFilter(selectId, rows, idKey, nameKey) {
   }
 }
 
+// 'YYYY-MM-DD' from whatever EventTimestamp arrives as. The API returns
+// '2026-05-10T10:15:00', so the first ten characters are already the local day
+// the event was recorded on — no Date object, and no UTC shift to lose a
+// midnight event to the wrong side of a boundary.
+function eventDay(e) {
+  return String(e.EventTimestamp || "").slice(0, 10);
+}
+
 function visibleEvents() {
   let rows = events;
   if (eventTypeFilter) rows = rows.filter((e) => String(e.EventTypeId) === eventTypeFilter);
   if (severityFilter) rows = rows.filter((e) => String(e.SeverityId) === severityFilter);
+  if (depotFilter) rows = rows.filter((e) => String(e.DepotId) === depotFilter);
+  // Inclusive both ends: picking the same day for From and To shows that day.
+  if (fromDate) rows = rows.filter((e) => eventDay(e) >= fromDate);
+  if (toDate) rows = rows.filter((e) => eventDay(e) <= toDate);
   const term = searchTerm.trim().toLowerCase();
   if (term) {
     rows = rows.filter((e) => {
@@ -172,6 +196,40 @@ function wireToolbar() {
   });
   document.getElementById("filter-severity").addEventListener("change", (e) => {
     severityFilter = e.target.value;
+    currentPage = 1;
+    render();
+  });
+  document.getElementById("filter-depot").addEventListener("change", (e) => {
+    depotFilter = e.target.value;
+    currentPage = 1;
+    render();
+  });
+
+  const from = document.getElementById("filter-from");
+  const to = document.getElementById("filter-to");
+  // Each end bounds the other, so the range cannot be inverted into a silently
+  // empty result the user has no way to explain.
+  from.addEventListener("change", () => {
+    fromDate = from.value;
+    to.min = fromDate || "";
+    currentPage = 1;
+    render();
+  });
+  to.addEventListener("change", () => {
+    toDate = to.value;
+    from.max = toDate || "";
+    currentPage = 1;
+    render();
+  });
+
+  document.getElementById("filter-clear").addEventListener("click", () => {
+    eventTypeFilter = severityFilter = depotFilter = fromDate = toDate = searchTerm = "";
+    for (const id of ["filter-event-type", "filter-severity", "filter-depot",
+                      "filter-from", "filter-to", "search"]) {
+      document.getElementById(id).value = "";
+    }
+    from.max = "";
+    to.min = "";
     currentPage = 1;
     render();
   });
