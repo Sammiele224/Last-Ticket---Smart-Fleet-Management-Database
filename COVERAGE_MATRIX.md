@@ -333,29 +333,44 @@ an index**; high is the case against. 25 scans over ≥50 rows across 20 queries
 candidate was benchmarked with its table inflated to ~256 000 rows, dropping and
 recreating the index around the query, three runs averaged.
 
-| Index | Rows examined | Time | Verdict |
+**Kept — three, in `db/init/05_indexes.sql`:**
+
+| Index | Rows examined | Time | Gain |
 |---|---|---|---|
-| `IX_SafetyEvent_Timestamp_Driver` | 255 498 → 52 | 421 → 12 ms | **keep — 35×** |
-| `IX_TrainingSession_Type_Status` | 254 290 → 11 146 | 102 → 16 ms | **keep — 6.4×** |
-| `IX_DriverCertification_Expiry` | 255 960 → 3 251 | 74 → 13 ms | **keep — 5.7×** |
-| `IX_IncidentReview_Status` | 249 795 → 110 464 | 94 → 34 ms | **keep — 2.8×** |
-| `IX_DriverSafetyScore_Score` | 4 500 → 72 | 19 → 9 ms | **keep — 2.1×** |
-| `IX_Vehicle_Status` | 500 → 315 | 11 → 11 ms | keep on shape; unmeasurable at 500 rows |
+| `IX_SafetyEvent_Timestamp_Driver` | 255 498 → 52 | 421 → 12 ms | **35×** |
+| `IX_TrainingSession_Type_Status` | 254 290 → 11 146 | 102 → 16 ms | **6.4×** |
+| `IX_DriverCertification_Expiry` | 255 960 → 3 251 | 74 → 13 ms | **5.7×** |
+
+Three rather than nine. Every index is paid for on every write, so the bar is a
+measured gain on a query that actually runs — not a plausible argument.
 
 **Rejected, each built and measured first:**
 
 | Candidate | Result | Why |
 |---|---|---|
 | `VehicleAssignment (Start, End)` | 255 750 → 127 875 rows, **64 → 76 ms** | Halves rows examined and is *slower*. `NOW() BETWEEN Start AND End` ranges on the leading column only, so it index-scans ~50% of the table then fetches each row. **Rows examined is not the metric.** |
-| `MaintenanceJob (ClosedDate)` open jobs | 29 → 67 ms | `IX_MaintenanceJob_Priority_Closed` already serves it; a second index on the same column gave the optimiser a worse choice. |
+| `VehicleAssignment (VehicleId, Start, End)` | 10 → 10 ms at 808 assignments per vehicle | Serves a *write* path — the double-booking check on every dispatch — so it was measured against the hardest case, a booking with no clash. No difference: the predicate leads with `VehicleId = ?` and InnoDB's FK index already answers that. |
+| `IncidentReview (ReviewStatus)` | 94 → 34 ms, 2.8× | Genuinely faster, still dropped: the pending-review count is read once per page, not per row, and an index is a permanent write cost. |
+| `DriverSafetyScore (Score)` | 19 → 9 ms, 2.1× | Same reasoning. |
+| `Vehicle (Status)` | 11 → 11 ms | `filtered` 10% and the optimiser chooses it, but at 500 rows the gain is below the noise floor — no measurement to justify it. |
+| `MechanicCertification (ExpiryDate)` | not measured | Twin of a kept index, but read one job card at a time rather than across the fleet. |
+| `MaintenanceJob (ClosedDate)` open jobs | 29 → 67 ms | A second index on the same column gave the optimiser a worse choice. |
 | `MaintenanceJob (ClosedDate)` closed jobs | 49 → 47 ms | `filtered` 81–90% — the predicate excludes almost nothing. |
 | `Driver.OperationalStatus` | not built | `filtered` 91%; Q49 ORs four columns, which no composite can serve. |
 | `SafetyEvent.DepotId` | not built | Q61 compares two columns row by row — no predicate to serve. |
 | Every FK column | not built | InnoDB already indexes all 46. A single-column FK index duplicates an existing B-tree and slows writes for no read gain. |
 
-The `VehicleAssignment` row is the one that justifies the whole exercise: step 1
-accepted it at `filtered` 11%, and only the benchmark showed it makes its query
-slower.
+The first `VehicleAssignment` row is the one that justifies the whole exercise:
+step 1 accepted it at `filtered` 11%, and only the benchmark showed it makes its
+query slower.
+
+**Placement.** The indexes live in `db/init/05_indexes.sql`, not in the schema,
+and run last. Building an index costs nothing on an empty table but maintaining
+one costs on every insert, so the dataset loads against bare tables and the
+B-trees are built once at the end. Keeping them out of `01_schema.sql` also
+keeps that file readable as the model: the schema says what the data *is*, an
+index is a bet about how it will be *read*, and dropping one changes no answer
+the database gives.
 
 ---
 

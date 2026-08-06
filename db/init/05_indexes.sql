@@ -1,0 +1,148 @@
+-- 05_indexes.sql — secondary indexes.
+--
+-- Last, and deliberately so: building an index costs nothing on an empty table,
+-- but MAINTAINING one costs on every insert. Creating these after 02, 03 and 04
+-- means the ~500-row dataset loads against a bare table and the B-trees are
+-- built once, in bulk, at the end.
+--
+-- Separate from 01_schema.sql because these are not part of the design. The
+-- schema says what the data IS; an index is a bet about how it will be READ,
+-- and it can be added or dropped without changing a single answer the database
+-- gives. Keeping them apart means the schema file can be read as the model.
+--
+-- ============================================================================
+-- HOW THESE THREE WERE CHOSEN
+-- ============================================================================
+--
+-- InnoDB already indexes every primary key and every foreign key column — 46 of
+-- them here. So the starting position is NOT "no indexes"; it is "46 indexes,
+-- one per relationship". Adding a single-column index on a foreign key would
+-- duplicate an existing B-tree and slow every write for no read benefit. That
+-- is the most common mistake in this exercise, and it is why the method below
+-- starts from measurement rather than from reading the WHERE clauses.
+--
+-- Step 1 — find the scans.
+--   EXPLAIN FORMAT=JSON over all 65 queries in db/queries/coverage_queries.sql,
+--   keeping every access with type = ALL. 25 such scans, across 20 queries.
+--
+-- Step 2 — rank them by selectivity.
+--   Read the optimiser's own `filtered` estimate: the percentage of scanned
+--   rows the predicate actually keeps.
+--     LOW  filtered => the case FOR an index. The scan reads a hundred rows to
+--                      return ten; a B-tree goes straight to those ten.
+--     HIGH filtered => the case AGAINST. When nine rows in ten survive, an
+--                      index lookup plus a row fetch costs more than reading
+--                      the table straight through, and the optimiser will
+--                      decline to use the index anyway.
+--
+-- Step 3 — measure. This is not a formality.
+--   500 rows cannot tell a scan from a seek, so each candidate was benchmarked
+--   with its table inflated to ~256 000 rows: drop the index, time the query,
+--   create it, time it again. Three runs, averaged.
+--
+--   Step 3 overturned a candidate that step 2 had accepted. Selectivity alone
+--   would have shipped an index that makes its own query slower — see the
+--   VehicleAssignment entry in the rejected list.
+--
+-- ============================================================================
+-- KEPT — measured at ~256 000 rows
+-- ============================================================================
+--
+--   index                              rows examined       time        gain
+--   ------------------------------------------------------------------------
+--   IX_SafetyEvent_Timestamp_Driver    255 498 ->     52   421 -> 12ms   35x
+--   IX_TrainingSession_Type_Status     254 290 -> 11 146   102 -> 16ms  6.4x
+--   IX_DriverCertification_Expiry      255 960 ->  3 251    74 -> 13ms  5.7x
+--
+-- Three, not nine. Every index is paid for on every write, so the bar is a
+-- measured gain on a query that actually runs — not a plausible argument.
+
+-- Monthly score recalculation filters SafetyEvent by a timestamp range and then
+-- groups the survivors by driver. The range leads because both the whole-fleet
+-- and the single-driver recalculation always carry it; DriverId trails so the
+-- GROUP BY is answered from the index without touching the table.
+--
+-- The largest gain of the three, and on the heaviest query in the system:
+-- 255 498 rows examined down to 52.
+CREATE INDEX IX_SafetyEvent_Timestamp_Driver
+  ON SafetyEvent (EventTimestamp, DriverId);
+
+-- SessionType = 'Coaching' keeps about one row in ten. Status trails the type
+-- because the question is "coaching sessions still outstanding" — both columns,
+-- in that order.
+CREATE INDEX IX_TrainingSession_Type_Status
+  ON TrainingSession (SessionType, SessionStatus);
+
+-- Licence and certification expiry is the most-asked safety question in the
+-- brief: Q3, Q4, Q5 and the dashboard's expiring-soon tile all range-scan this
+-- column. filtered 11% for the 30-day window, 30% for "already expired".
+CREATE INDEX IX_DriverCertification_Expiry
+  ON DriverCertification (ExpiryDate);
+
+-- ============================================================================
+-- REJECTED — and why. Each of the first three was built and measured first.
+-- ============================================================================
+--
+--   VehicleAssignment (StartDatetime, EndDatetime)
+--       The instructive one. Step 2 accepted it at filtered 11% for Q19, "who
+--       is out right now". It does halve rows examined — 255 750 -> 127 875 —
+--       and it makes the query SLOWER: 64ms -> 76ms.
+--       NOW() BETWEEN Start AND End is a range on the LEADING column only, so
+--       the index range-scans roughly half the table and then does a row lookup
+--       for every hit. Strictly worse than reading the table once.
+--       The lesson: rows examined is not the metric. An index that halves it
+--       can still lose.
+--
+--   VehicleAssignment (VehicleId, StartDatetime, EndDatetime)
+--       Different index, same table, and the one that needed checking hardest,
+--       because it serves a WRITE path rather than a report: the double-booking
+--       check in rules.validate_vehicle_assignment runs on every dispatch.
+--       Measured at 256 000 assignments — 808 per vehicle — against the case
+--       that does the most work, a booking with no clash, where every existing
+--       assignment for that vehicle has to be ruled out:
+--           with the composite     10ms
+--           without it             10ms
+--       No difference, because the predicate leads with VehicleId = ? and
+--       InnoDB's own foreign key index on VehicleId already answers that. The
+--       composite only adds columns the optimiser then declines to use.
+--       Worth knowing if it is ever reinstated: creating it CONSUMES the
+--       foreign key's index — MySQL drops the standalone one as redundant, and
+--       will then refuse to drop the composite ("needed in a foreign key
+--       constraint") until a plain index on VehicleId is put back.
+--
+--   MaintenanceJob (ClosedDate), open jobs      29ms -> 67ms
+--   MaintenanceJob (ClosedDate), closed jobs    49ms -> 47ms, 126 575 rows
+--       either way. filtered 81-90% for IS NOT NULL — the predicate excludes
+--       almost nothing, so there is nothing for an index to skip.
+--
+--   IncidentReview (ReviewStatus)               94ms -> 34ms, 2.8x
+--   DriverSafetyScore (Score)                   19ms ->  9ms, 2.1x
+--       Both genuinely faster, both dropped. The gain is small next to the
+--       three above, and neither query is on a hot path: the pending-review
+--       count and the score thresholds are read once per page, not per row.
+--       An index is a permanent write cost, so a 2x on a once-per-page query
+--       is not worth carrying.
+--
+--   Vehicle (Status)
+--       filtered 10%, and the optimiser does choose it — but Vehicle holds one
+--       row per vehicle. At 500 rows the difference was 11ms either way: below
+--       the noise floor, so there is no measurement to justify it.
+--
+--   MechanicCertification (ExpiryDate)
+--       The mechanic-side twin of a kept index, dropped for the same reason as
+--       Vehicle.Status: the table is small and the query runs on one job card
+--       at a time, not across the fleet.
+--
+--   MaintenanceJob (TotalCost)      filtered 90% (Q34). Nothing to skip.
+--   Driver.OperationalStatus        filtered 91%. Q49 ORs four columns
+--                                   together; an OR across four columns cannot
+--                                   use a composite index, and each column
+--                                   alone is unselective.
+--   SafetyEvent.DepotId             Q61 compares two columns row by row
+--                                   (filtered 100%) — there is no predicate for
+--                                   an index to serve.
+--   PredictiveAlert.ActionTaken     Q39/Q40 aggregate the whole table. A scan
+--                                   is the correct plan for an unfiltered
+--                                   GROUP BY.
+--   Any single foreign key column   Already indexed by InnoDB. See the note at
+--                                   the top.
