@@ -120,8 +120,26 @@ def validate_vehicle_assignment(conn, data: dict, existing: dict | None) -> None
     if vehicle_id is None or driver_id is None:
         _fail("Both a vehicle and a driver are required")
 
+    # FOR UPDATE is the whole of transaction T-1, and it is not decoration.
+    #
+    # Without it, the overlap check below is a plain read: two dispatchers
+    # booking the same vehicle at the same moment both SELECT, both find no
+    # clash, and both INSERT. The result is a double-booked vehicle that passed
+    # every rule — and MySQL cannot express "no two assignments may overlap" as
+    # a constraint, so nothing downstream catches it either.
+    #
+    # Locking the VEHICLE row rather than the assignment rows is deliberate.
+    # Every booking for a vehicle must read this row first, so the lock
+    # serialises them by construction, and it holds even when the overlap query
+    # matches nothing — which is the ordinary case, and exactly the case a
+    # row-level lock on VehicleAssignment would not cover without relying on
+    # gap-lock behaviour that varies with the index and isolation level.
+    #
+    # Released when api.py's `with engine.begin()` commits or rolls back.
     vehicle = conn.execute(text("""
-        SELECT RegistrationNumber, Status, CategoryId FROM Vehicle WHERE VehicleId = :v
+        SELECT RegistrationNumber, Status, CategoryId FROM Vehicle
+        WHERE VehicleId = :v
+        FOR UPDATE
     """), {"v": vehicle_id}).mappings().first()
     if vehicle is None:
         _fail("That vehicle does not exist")
@@ -131,6 +149,9 @@ def validate_vehicle_assignment(conn, data: dict, existing: dict | None) -> None
     # One vehicle, one driver, at any given moment. Two ranges overlap when each
     # starts before the other ends. Both ends are non-null, so no COALESCE is
     # needed — which is the point of requiring an end date.
+    #
+    # Safe as a plain read because the vehicle row above is already locked: no
+    # other transaction can be between this SELECT and its INSERT.
     clash = conn.execute(text("""
         SELECT a.AssignmentId, d.FullName, a.StartDatetime, a.EndDatetime
         FROM VehicleAssignment a JOIN Driver d ON d.DriverId = a.DriverId
