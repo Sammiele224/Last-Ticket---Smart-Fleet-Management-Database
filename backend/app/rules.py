@@ -219,6 +219,96 @@ def validate_activity_assignment(conn, data: dict, existing: dict | None) -> Non
 
 
 # ---------------------------------------------------------------------------
+# Driver deletion
+# ---------------------------------------------------------------------------
+# Driver is the parent of six tables and the schema disagrees with itself about
+# what deleting one means. DriverDepotHistory, DriverCertification,
+# TrainingSession and DriverSafetyScore are ON DELETE CASCADE — they vanish
+# without a word. SafetyEvent and VehicleAssignment have no ON DELETE at all, so
+# they RESTRICT and MySQL answers with a raw 1451 written for a DBA. An
+# unguarded DELETE therefore either destroys an audit trail or fails
+# incomprehensibly, depending on which rows happen to exist.
+#
+# The rule: a driver may be deleted only while they have no record of what they
+# DID. Events, assignments, scores and training all block it, and the answer is
+# to deactivate instead — EmploymentStatus is what every assignment check
+# already reads, and the history stays readable. What remains — their depot
+# placement and their certifications — describes the person rather than their
+# conduct and is meaningless once the person is gone, so it goes with them,
+# named in full before anyone confirms.
+#
+# Deleting is thus for the record typed in by mistake, which is the only case
+# where destroying rows is the right answer.
+
+_BLOCKERS = (
+    ("safety event",         "SELECT COUNT(*) FROM SafetyEvent       WHERE DriverId = :d"),
+    ("vehicle assignment",   "SELECT COUNT(*) FROM VehicleAssignment WHERE DriverId = :d"),
+    ("monthly safety score", "SELECT COUNT(*) FROM DriverSafetyScore WHERE DriverId = :d"),
+    ("training session",     "SELECT COUNT(*) FROM TrainingSession   WHERE DriverId = :d"),
+)
+
+_CASCADES = (
+    ("certification",  "SELECT COUNT(*) FROM DriverCertification  WHERE DriverId = :d"),
+    ("depot placement", "SELECT COUNT(*) FROM DriverDepotHistory  WHERE DriverId = :d"),
+)
+
+
+def _count_phrase(n: int, noun: str) -> str:
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
+
+
+def driver_deletion_impact(conn, driver_id: int) -> dict:
+    """What deleting this driver would destroy, and what forbids it.
+
+    Read-only. Exposed as an endpoint so the confirmation dialog can name the
+    consequences instead of asking "are you sure?" about an unknown blast
+    radius.
+    """
+    blocked_by = [(noun, n) for noun, sql in _BLOCKERS
+                  if (n := _scalar(conn, sql, d=driver_id) or 0)]
+    cascades = [(noun, n) for noun, sql in _CASCADES
+                if (n := _scalar(conn, sql, d=driver_id) or 0)]
+    linked_user = _scalar(conn, """
+        SELECT Username FROM `User` WHERE DriverId = :d LIMIT 1
+    """, d=driver_id)
+    return {
+        "driver_id": driver_id,
+        "can_delete": not blocked_by,
+        "blocked_by": [{"what": noun, "count": n} for noun, n in blocked_by],
+        "will_delete": [{"what": noun, "count": n} for noun, n in cascades],
+        "linked_user": linked_user,
+        "reason": (
+            "This driver has "
+            + ", ".join(_count_phrase(n, noun) for noun, n in blocked_by)
+            + " on file. That history has to stay readable, so the record cannot "
+              "be deleted — deactivate the driver instead."
+        ) if blocked_by else "",
+    }
+
+
+def validate_driver_delete(conn, row: dict) -> None:
+    """Refuse a delete that would take an audit trail with it."""
+    impact = driver_deletion_impact(conn, row["DriverId"])
+    if not impact["can_delete"]:
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            f"{row.get('FullName', 'This driver')} cannot be deleted. "
+                            + impact["reason"])
+
+
+def before_delete_driver(conn, row: dict) -> None:
+    """Retire the linked login in the same transaction as the driver.
+
+    FK_User_Driver is ON DELETE SET NULL, which on its own leaves a Driver-role
+    account whose DriverId is NULL — it still signs in, and then every list it
+    asks for scopes to nothing and comes back empty. Deactivating the row keeps
+    that ghost account from existing at all.
+    """
+    conn.execute(text("""
+        UPDATE `User` SET IsActive = FALSE, DriverId = NULL WHERE DriverId = :d
+    """), {"d": row["DriverId"]})
+
+
+# ---------------------------------------------------------------------------
 # SafetyEvent -> automatic escalation
 # ---------------------------------------------------------------------------
 def after_create_safety_event(conn, data: dict, row: dict) -> None:
