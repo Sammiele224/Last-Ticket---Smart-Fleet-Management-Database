@@ -1,7 +1,7 @@
 -- ===========================================================================
 --  04_index.sql — SECONDARY INDEXES
 -- ===========================================================================
---
+
 -- Runs after the seed, and deliberately so: building an index on an empty table
 -- costs nothing, but MAINTAINING one costs on every insert. Loading ~10 000
 -- rows with these already live would pay that cost 10 000 times to reach the
