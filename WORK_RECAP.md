@@ -165,6 +165,47 @@ notion of a **constant field**: hidden, sent, never shown.
 > Verified: `POST` with the form's exact payload → **201**,
 > `ActionTaken = Unactioned`, lands in the Unactioned tab.
 
+### Suspension had no way out *(fixed)*
+
+The brief blocks a driver after a critical event *"until the review has been
+completed **or** he completes the safety training"*. The suspension was imposed
+and **nothing ever lifted it** — it could only be cleared by editing the driver
+by hand, which is how a suspension outlives the process that justified it.
+
+Two hooks now do it, matching the brief's OR:
+
+- **Review completed** → reinstate, but only if no *other* unresolved critical
+  review remains. A driver can collect two critical events; closing the first
+  must not put them back on the road while the second is open.
+- **Safety training completed** → reinstate, deliberately *not* guarded on the
+  review, because the brief joins them with OR. Only `Coaching` and `Remedial`
+  count; `Refresher` and `Onboarding` are routine, and finishing induction
+  should not end a safety suspension.
+
+Only `OperationalStatus` is touched — a driver whose score is ≤ 50 is still
+refused by `validate_vehicle_assignment`, a separate rule.
+
+> Verified, four cases: review completed → `Eligible`. Two critical events,
+> close one → still `Suspended`; close both → `Eligible`. Training completed
+> with the review still `Pending` → `Eligible`. `Onboarding` completed → still
+> `Suspended`.
+
+### Mechanics could not see maintenance history *(fixed)*
+
+The brief: *"Mechanics need access to vehicle maintenance history, diagnostic
+records, previous repair information."* The `Mechanic` role could read
+`ActivityAssignment` but **not** `MaintenanceJob` or `MaintenanceActivity` — a
+mechanic could see the hours booked to them and nothing about the work.
+
+Both now readable by `MECHANIC`, and deliberately **unscoped**: scoping to the
+mechanic's own workshop would hide exactly what makes the history useful — a
+vehicle that has moved depot carries its repair record with it, and *"has this
+fault come back?"* is a question about the vehicle, not about who is holding it
+today. Write stays with the workshop manager.
+
+> Verified: `GET /api/maintenance-jobs` and `/api/maintenance-activities` as
+> `jmechanic` → **200** (both were 403). `POST /api/maintenance-jobs` → **403**.
+
 ---
 
 ## 3. Five requirements checked across all four layers

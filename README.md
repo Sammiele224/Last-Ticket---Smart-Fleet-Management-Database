@@ -82,7 +82,7 @@ referentially-consistent data to show immediately.
 │   │   └── 05_view.sql       # VehicleServiceStatus
 │   └── queries/
 │       ├── 01_workbench_queries.sql  # 66 queries — run these in Workbench
-│       └── 02_backend_logic.md       # The 9 rules a SELECT cannot express
+│       └── 02_backend_logic.md       # The 10 rules a SELECT cannot express
 ├── backend/
 │   ├── Dockerfile
 │   ├── requirements.txt      # Python dependencies

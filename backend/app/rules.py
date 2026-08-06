@@ -468,6 +468,87 @@ def after_create_safety_event(conn, data: dict, row: dict) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Lifting the suspension a critical event imposed
+# ---------------------------------------------------------------------------
+# The brief, page 6: a driver suspended by a critical event is unable to be
+# assigned "until the review has been completed OR he completes the safety
+# training". Two independent ways back, and the OR is the brief's, not a
+# simplification — either one is enough on its own.
+#
+# after_create_safety_event puts the suspension on. These take it off, and
+# without them it can only be cleared by editing the driver by hand, which is
+# how a suspension outlives the process that justified it.
+#
+# Only OperationalStatus is touched. A driver whose safety score is at or below
+# 50 is still refused an assignment by validate_vehicle_assignment — a different
+# rule, checked separately, and lifting one must not quietly lift the other.
+
+# The session types that are a response to an incident. Refresher and Onboarding
+# are routine, and completing induction should not end a safety suspension.
+REMEDIAL_SESSION_TYPES = {"Coaching", "Remedial"}
+
+
+def _session_completed(row: dict | None) -> bool:
+    if not row:
+        return False
+    return row.get("SessionStatus") == "Completed" or row.get("CompletedDate") is not None
+
+
+def _reinstate(conn, driver_id: int) -> None:
+    """Return a suspended driver to the road. No-op if they are not suspended."""
+    conn.execute(text("""
+        UPDATE Driver SET OperationalStatus = 'Eligible'
+        WHERE DriverId = :d AND OperationalStatus = 'Suspended'
+    """), {"d": driver_id})
+
+
+def after_update_incident_review(conn, before: dict, after: dict) -> None:
+    """Completing the review clears the suspension it was opened for.
+
+    Guarded on there being no OTHER unresolved critical review: a driver can
+    collect two critical events, and closing the first must not put them back
+    on the road while the second is still open. Superseded reviews are excluded
+    — a retired finding is not outstanding work.
+    """
+    if after.get("ReviewStatus") != "Completed" or before.get("ReviewStatus") == "Completed":
+        return
+
+    driver_id = _scalar(conn, """
+        SELECT DriverId FROM SafetyEvent WHERE SafetyEventId = :e
+    """, e=after["SafetyEventId"])
+    if driver_id is None:
+        return
+
+    outstanding = _scalar(conn, """
+        SELECT COUNT(*)
+        FROM IncidentReview  r
+        JOIN SafetyEvent     e ON e.SafetyEventId = r.SafetyEventId
+        JOIN SeverityLevel   s ON s.SeverityId    = e.SeverityId
+        WHERE e.DriverId       = :d
+          AND s.SeverityName   = 'Critical'
+          AND r.SupersededAt IS NULL
+          AND r.ReviewStatus  <> 'Completed'
+    """, d=driver_id) or 0
+    if outstanding == 0:
+        _reinstate(conn, driver_id)
+
+
+def after_update_training_session(conn, before: dict, after: dict) -> None:
+    """Completing safety training clears the suspension.
+
+    Deliberately NOT guarded on the review, because the brief joins the two with
+    OR: training completed is a route back on its own. A driver who has done the
+    coaching is not held on the road-side of a review that has not been written
+    up yet.
+    """
+    if not _session_completed(after) or _session_completed(before):
+        return
+    if after.get("SessionType") not in REMEDIAL_SESSION_TYPES:
+        return
+    _reinstate(conn, after["DriverId"])
+
+
+# ---------------------------------------------------------------------------
 # Monthly safety scores
 # ---------------------------------------------------------------------------
 # The brief's Event Penalties table (page 7), transcribed exactly:

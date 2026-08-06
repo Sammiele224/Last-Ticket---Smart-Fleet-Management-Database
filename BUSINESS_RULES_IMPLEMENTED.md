@@ -204,6 +204,7 @@ arrive does not book a second session for the same period.
 | 6 | Depot transfer writes history (driver and vehicle) | Application |
 | 7 | Opening a job takes the vehicle off the road; closing hands it back | Application |
 | 8 | Downtime is derived from the job's timestamps, never typed | Application |
+| 9 | Suspension lifted when the review OR the safety training completes | Application |
 
 ## 6. Depot placement is history, not a column
 
