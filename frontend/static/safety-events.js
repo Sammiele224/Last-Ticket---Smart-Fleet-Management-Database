@@ -75,6 +75,16 @@ function populateFilter(selectId, rows, idKey, nameKey) {
   }
 }
 
+// Mark the selects that are actually narrowing the list. Without it a filtered
+// view and an unfiltered one look identical, and "where did my rows go" becomes
+// a question the page cannot answer.
+function syncFilterChrome() {
+  for (const id of ["filter-depot", "filter-event-type", "filter-severity"]) {
+    const el = document.getElementById(id);
+    el.classList.toggle("mnt-active-filter", el.value !== "");
+  }
+}
+
 // 'YYYY-MM-DD' from whatever EventTimestamp arrives as. The API returns
 // '2026-05-10T10:15:00', so the first ten characters are already the local day
 // the event was recorded on — no Date object, and no UTC shift to lose a
@@ -106,11 +116,17 @@ function visibleEvents() {
 }
 
 function render() {
+  syncFilterChrome();
   const rows = visibleEvents();
   const cutoff = Date.now() - 7 * 24 * 3_600_000;
   const thisWeek = events.filter((e) => new Date(e.EventTimestamp).getTime() >= cutoff);
   const critical = thisWeek.filter((e) => lookups.severities.byId[e.SeverityId]?.SeverityName === "Critical").length;
-  document.getElementById("subtitle").textContent = `${thisWeek.length} events this week · ${critical} critical`;
+  // The week summary describes the whole dataset, so once a filter is on it
+  // stops describing what is on screen. Say both rather than quietly one.
+  const filtered = rows.length !== events.length;
+  document.getElementById("subtitle").textContent =
+    `${thisWeek.length} events this week · ${critical} critical`
+    + (filtered ? ` · showing ${rows.length} of ${events.length}` : "");
 
   const body = document.getElementById("rows");
   if (rows.length === 0) {
