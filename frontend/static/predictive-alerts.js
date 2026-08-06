@@ -151,6 +151,53 @@ function renderRowActions(row, alert) {
   actions.querySelector('[data-action="edit"]')?.addEventListener("click", () => editAlert(alert));
 }
 
+// Vehicles a Workshop Manager may raise an alert against. Everyone else who can
+// write alerts sees the whole fleet — the API scopes reads, not this list, so
+// offering a vehicle the user cannot act on would be a trap rather than a choice.
+function alertVehicleOptions() {
+  const rows = workshopFilterDepotId != null
+    ? lookups.vehicles.rows.filter((v) => v.DepotId === workshopFilterDepotId)
+    : lookups.vehicles.rows;
+  return rows.map((v) => ({ value: v.VehicleId, label: v.RegistrationNumber }));
+}
+
+// Create. Same field list as the editor below, minus the status: a new alert is
+// by definition unactioned, so asking would only invite it to be wrong.
+function createAlert() {
+  const now = new Date();
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+    .toISOString().slice(0, 16);
+
+  MNT.openEditor({
+    title: "New predictive alert",
+    subtitle: "Raised manually — diagnostics normally do this automatically",
+    resource: "predictive-alerts",
+    // no id -> POST /api/predictive-alerts
+    fields: [
+      { name: "VehicleId", label: "Vehicle", type: "select", valueType: "number", required: true,
+        options: alertVehicleOptions() },
+      { name: "AlertTypeId", label: "Alert type", type: "select", valueType: "number", required: true,
+        options: lookups.alertTypes.rows.map((t) => ({ value: t.AlertTypeId, label: t.AlertTypeName })) },
+      { name: "GeneratedAt", label: "Generated at", type: "datetime-local", required: true,
+        value: local, hint: "When the fault was observed, not when it is being entered." },
+      // Sent, not asked for. The column's database DEFAULT is 'Acknowledged',
+      // which would file a brand-new alert as already dealt with. bucket() would
+      // read an unknown value as unactioned anyway, but storing the word keeps
+      // the column readable in Workbench rather than relying on the frontend's
+      // interpretation of a blank.
+      { name: "ActionTaken", value: "Unactioned", hidden: true, submit: true },
+    ],
+    onSaved(created) {
+      alerts.push(created);
+      activeTab = "unactioned";
+      document.querySelectorAll("#tabs .mnt-pill").forEach((b) =>
+        b.classList.toggle("active", b.dataset.tab === "unactioned"));
+      currentPage = 1;
+      render();
+    },
+  });
+}
+
 function editAlert(alert) {
   MNT.openEditor({
     title: "Edit predictive alert",
@@ -311,6 +358,10 @@ async function submitSchedule(e) {
 }
 
 function wireToolbar() {
+  const newBtn = document.getElementById("new-alert");
+  newBtn.hidden = !perms.alerts;
+  newBtn.addEventListener("click", createAlert);
+
   document.querySelectorAll("#tabs .mnt-pill").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll("#tabs .mnt-pill").forEach((b) => b.classList.remove("active"));

@@ -116,7 +116,11 @@ function editJob() {
         options: ["Urgent", "High", "Normal", "Low"].map((value) => ({ value, label: value })) },
       { name: "OpenedDate", label: "Opened", type: "datetime-local", required: true },
       { name: "ClosedDate", label: "Closed", type: "datetime-local", nullable: true },
-      { name: "DowntimeHours", label: "Downtime (hours)", type: "number", min: 0, step: 0.5, nullable: true },
+      // Shown, not asked for: rules.after_update_maintenance_job derives it from
+      // Opened and Closed whenever the job is closed, so anything typed here
+      // would be silently overwritten. Disabled fields are not submitted.
+      { name: "DowntimeHours", label: "Downtime (hours)", type: "number", disabled: true,
+        hint: "Derived from Opened and Closed when the job is closed." },
       { name: "TotalCost", label: "Total cost (₫)", type: "number", min: 0, step: 1000, nullable: true },
     ],
     async onSaved(updated) {

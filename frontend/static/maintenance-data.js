@@ -216,9 +216,23 @@ const MNT = (() => {
     return field.transform ? field.transform(value) : value;
   }
 
-  function openEditor({ title, subtitle = "", resource, id, record, fields, onSaved }) {
+  // Edits a row, or creates one when `id` is omitted — the only difference is
+  // POST /api/<resource> instead of PUT /api/<resource>/<id>. Kept as one
+  // function because a create form and an edit form ask for the same fields;
+  // having two would mean maintaining the field list twice per page.
+  // `record` defaults to {} so a create form falls back to each field's own
+  // `value`, which is where its default belongs.
+  function openEditor({ title, subtitle = "", resource, id, record = {}, fields,
+                        onSaved, saveLabel }) {
+    const isCreate = id === undefined || id === null;
     const backdrop = editorModal();
     const editableFields = fields.filter((field) => !field.hidden);
+    // A value the form sends but never shows. Needed when a column's database
+    // DEFAULT is wrong for this particular form — PredictiveAlert.ActionTaken
+    // defaults to 'Acknowledged', which would file a newly raised alert as
+    // already dealt with. Rendering it disabled would not do: a disabled field
+    // is deliberately not submitted.
+    const constantFields = fields.filter((field) => field.hidden && field.submit === true);
     backdrop.querySelector("#mnt-resource-editor-title").textContent = title;
     const subtitleEl = backdrop.querySelector("#mnt-resource-editor-subtitle");
     subtitleEl.textContent = subtitle;
@@ -228,6 +242,10 @@ const MNT = (() => {
       .join("");
     const errorEl = backdrop.querySelector("#mnt-resource-editor-error");
     errorEl.hidden = true;
+    // The modal is built once and reused, so the button label has to be set on
+    // every open rather than in the markup.
+    backdrop.querySelector("#mnt-resource-editor-save").textContent =
+      saveLabel || (isCreate ? "Create" : "Save changes");
 
     const form = backdrop.querySelector("#mnt-resource-editor-form");
     form.onsubmit = async (event) => {
@@ -237,13 +255,16 @@ const MNT = (() => {
       errorEl.hidden = true;
       try {
         const payload = {};
+        constantFields.forEach((field) => { payload[field.name] = field.value; });
         editableFields.forEach((field, index) => {
           if (!field.disabled && field.submit !== false) payload[field.name] = editorValue(field, index);
         });
-        const updated = await API.put(`/api/${resource}/${id}`, payload);
+        const updated = isCreate
+          ? await API.post(`/api/${resource}`, payload)
+          : await API.put(`/api/${resource}/${id}`, payload);
         if (onSaved) await onSaved(updated);
         closeModal(backdrop);
-        toast("Changes saved");
+        toast(isCreate ? "Created" : "Changes saved");
       } catch (err) {
         errorEl.textContent = err.message;
         errorEl.hidden = false;

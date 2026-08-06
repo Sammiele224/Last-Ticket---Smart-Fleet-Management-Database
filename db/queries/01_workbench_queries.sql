@@ -3,7 +3,7 @@
 --  Last Ticket Logistics
 -- ===========================================================================
 --
---  65 queries. Every one of them runs in MySQL Workbench on its own, with no
+--  66 queries. Every one of them runs in MySQL Workbench on its own, with no
 --  application running: open the schema, paste, execute, read the answer.
 --
 --  This is one half of the delivered functionality. The other half is in
@@ -162,6 +162,52 @@ FROM       DriverSafetyScore s
 JOIN       Driver d ON d.DriverId = s.DriverId
 WHERE      s.Score <= 75
 ORDER BY   s.Score ASC, s.ScoreYear DESC, s.ScoreMonth DESC;
+
+
+-- Q66 Drivers with REPEATED HIGH-SEVERITY incidents, and whether coaching
+--     followed. The brief, page 6: "Drivers with repeated high-severity
+--     incidents may be required to attend additional safety coaching or
+--     retraining."
+--
+--     Numbered 66 although it sits here: it was added after the other 65 were
+--     numbered, and renumbering would invalidate every Qn reference in
+--     COVERAGE_MATRIX.md, 02_backend_logic.md and 05_indexes.sql. Position in
+--     the file follows meaning; the number only has to be unique.
+--
+--     Q6 answers "who is below the coaching threshold" — a score question.
+--     This answers the brief's question directly, which is a COUNT of serious
+--     events, and the two do not always agree: a driver with two High events
+--     scores 80 and so never trips the score rule, but has repeated
+--     high-severity incidents by any reading of the sentence. The last column
+--     is what makes that visible rather than arguable.
+SELECT  d.DriverCode, d.FullName, dep.DepotName,
+        SUM(sl.SeverityName = 'High')     AS HighEvents,
+        SUM(sl.SeverityName = 'Critical') AS CriticalEvents,
+        COUNT(*)                          AS SeriousEvents,
+        MIN(e.EventTimestamp)             AS FirstSerious,
+        MAX(e.EventTimestamp)             AS MostRecent,
+        d.OperationalStatus,
+        (SELECT ROUND(s.Score, 2) FROM DriverSafetyScore s
+          WHERE s.DriverId = d.DriverId
+          ORDER BY s.ScoreYear DESC, s.ScoreMonth DESC LIMIT 1) AS LatestScore,
+        -- The brief says "coaching OR retraining". Of the four session types in
+        -- use — Coaching, Remedial, Refresher, Onboarding — only the first two
+        -- are a response to an incident. Refresher and Onboarding are routine
+        -- and counting them would report every new starter as remediated.
+        -- ('Coaching' is what the scoring engine books; 'Remedial' is what a
+        -- safety officer books by hand.)
+        (SELECT COUNT(*) FROM TrainingSession ts
+          WHERE ts.DriverId = d.DriverId
+            AND ts.SessionType IN ('Coaching','Remedial'))       AS RemedialSessions
+FROM       SafetyEvent   e
+JOIN       SeverityLevel sl  ON sl.SeverityId = e.SeverityId
+JOIN       Driver        d   ON d.DriverId    = e.DriverId
+JOIN       Depot         dep ON dep.DepotId   = d.DepotId
+WHERE      sl.SeverityName IN ('High','Critical')
+GROUP BY   d.DriverId, d.DriverCode, d.FullName, dep.DepotName, d.OperationalStatus
+HAVING     COUNT(*) >= 2                    -- "repeated" = more than once
+ORDER BY   CriticalEvents DESC, SeriousEvents DESC, MostRecent DESC
+LIMIT 25;
 
 
 -- Q7  Drivers taken off the road by a critical incident.
@@ -950,5 +996,5 @@ WHERE  NOT EXISTS (SELECT 1 FROM MechanicCertification mc
                      AND (mc.ExpiryDate IS NULL OR mc.ExpiryDate >= CURDATE()));
 
 -- ===========================================================================
---  End. 65 queries.
+--  End. 66 queries.
 -- ===========================================================================

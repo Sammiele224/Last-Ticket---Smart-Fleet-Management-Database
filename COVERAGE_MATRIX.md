@@ -1,16 +1,16 @@
 # Coverage matrix — what is answerable, and at which layer
 
 Every business question and website use case, mapped to the thing that actually
-answers it, with the layer named. Verified by execution, not by reading: all 65
+answers it, with the layer named. Verified by execution, not by reading: all 66
 queries in `db/queries/01_workbench_queries.sql` were run against a freshly built
-database (`docker compose down -v && docker compose up -d`) and all 65 returned
+database (`docker compose down -v && docker compose up -d`) and all 66 returned
 without error. Row counts quoted below are from that run.
 
 ## The two deliverables this matrix indexes
 
 | File | Holds | How to run it |
 |---|---|---|
-| `db/queries/01_workbench_queries.sql` | 65 queries — everything a `SELECT` can answer | Paste into MySQL Workbench. No application needed. |
+| `db/queries/01_workbench_queries.sql` | 66 queries — everything a `SELECT` can answer | Paste into MySQL Workbench. No application needed. |
 | `db/queries/02_backend_logic.md` | 9 rules — everything a `SELECT` **cannot** | Only through the web app or the API. Each entry has the code, its embedded SQL, and the file and line. |
 
 The split is not "hard queries versus easy queries". A `SELECT` answers a
@@ -53,6 +53,7 @@ the rule.** Section 6 of `01_workbench_queries.sql` (Q60–Q65) is the closest a
 | 9 | Vehicles associated with severe incidents | Q11 | SQL | 20 rows, High + Critical. |
 | 10 | How many unresolved incidents exist | Q12 | SQL | Grouped by `ReviewStatus`. |
 | 11 | Which incidents require review | Q13 | SQL | Serious events with no completed review, including events with no review at all. |
+| — | *(brief p.6)* Drivers with **repeated high-severity** incidents needing coaching or retraining | **Q66** | SQL | 19 drivers with 2+ High/Critical events. **0 of them lack a remedial session.** Not one of the 29 numbered questions — it is the brief's own sentence, and it is not the same question as #5: a driver with two High events scores 80 and never trips the ≤ 75 rule, yet has repeated high-severity incidents by any reading. Q66 counts events; Q6 reads scores. |
 
 ### Fleet operations — 8 of 8 answerable
 
@@ -157,7 +158,8 @@ between reading and writing. Q64 verifies no double-booking ever landed: **0**.
 
 | Use case | Layer | Where |
 |---|---|---|
-| Create / View alert | CRUD | Q39 groups alerts by type and action. |
+| **Create alert** | Frontend + CRUD | *+ New alert* on the Predictive Alerts page, gated on write permission. Previously **edit-only** — a new alert could be added by seed data or a direct API call, but not through the interface. `MNT.openEditor` now POSTs when no `id` is given, and the form sends `ActionTaken = 'Unactioned'` explicitly because the column's database `DEFAULT` is `'Acknowledged'`, which would file a brand-new alert as already handled. |
+| View alert | CRUD | Q39 groups alerts by type and action. |
 | Escalate alert | CRUD | `ActionTaken = 'Escalated'`. |
 | Resolve alert | CRUD | |
 | **Convert alert → maintenance job** | Frontend | ⚠️ **Gap G4** — two separate API calls, not atomic. Q40 reads the alerts that did become jobs. |
@@ -180,6 +182,31 @@ between reading and writing. Q64 verifies no double-booking ever landed: **0**.
 | Manage mechanics / certifications | CRUD | |
 | Assign mechanics to activities | Backend | (as above) |
 | Reports dashboard | SQL via API | `reports.html` / `reports.js`. Each section states what it needs, so one 403 does not take the page down — no single role can read both safety and maintenance. |
+
+---
+
+## 2a. Historical records — the brief's page-13 requirement
+
+> *"Historical records must remain available even when: drivers transfer depots ·
+> certifications expire · suppliers change · vehicles are reassigned ·
+> maintenance rules are updated · predictive alert thresholds are adjusted."*
+
+Six items. Checked one at a time against the built database:
+
+| Brief's item | Mechanism | Status |
+|---|---|---|
+| Drivers transfer depots | `DriverDepotHistory`, closed and reopened by `rules.after_update_driver` | ✅ 513 rows, 0 subjects without a placement |
+| Vehicles are reassigned — **depot** | `VehicleDepotHistory`, same pair of hooks | ✅ 513 rows |
+| Vehicles are reassigned — **driver** | `VehicleAssignment`, every row closed-ended | ✅ 500 rows |
+| Certifications expire | Renewal is a **new row**, guaranteed by the deliberate absence of `UNIQUE (DriverId, CertificationId)`. `ExpiryDate` `NULL` = never expires | ✅ Q46 shows expired rows alongside current |
+| Maintenance rules are updated — **safety penalties** | `SafetyEventPenaltyRule` is effective-dated (`EffectiveFrom` / `EffectiveTo`) | ✅ 4 rules in force + **4 superseded 2023 rules retained**, so a 2023 month still scores on 2023's rules |
+| *(not in the list, but the same idea)* Incident re-evaluated | `IncidentReview.SupersededAt` + `UQ_IncidentReview_Current` | ✅ unlimited superseded reviews, exactly one live |
+| Maintenance rules are updated — **service intervals** | `VehicleCategory.ServiceIntervalKm` / `Days` are plain columns | ⚠️ **not versioned** — see G7 |
+| Predictive alert thresholds are adjusted | — | ❌ **not modelled** — see G8 |
+| Suppliers change | — | ❌ no supplier table — scope decision D-3, see G1 |
+
+**Six of nine mechanisms hold; three do not.** The two new ones are recorded as
+G7 and G8 below rather than left for a marker to notice.
 
 ---
 
@@ -310,6 +337,39 @@ Case C's breakdown stores two rows: `High, count 0, triggered, −10` and
 `Critical, count 1, −20`. Q63 (score equals 100 minus its own breakdown) returns
 **0**.
 
+### G7 — Service intervals are not versioned · *minor, but it is a history gap*
+
+`VehicleCategory.ServiceIntervalKm` and `ServiceIntervalDays` are plain columns.
+Changing a refrigerated truck's interval from 20 000 km to 15 000 km rewrites
+history: every past service position is instantly re-judged against a rule that
+did not exist at the time, and nothing records that the rule changed.
+
+The brief lists *"maintenance rules are updated"* among the things history must
+survive. `SafetyEventPenaltyRule` does this correctly — `EffectiveFrom` /
+`EffectiveTo`, with the superseded 2023 rules still in the table. The service
+interval is the same kind of fact and does not.
+
+**Fix, if the project continued:** the same effective-dated shape —
+`VehicleCategoryServiceRule (CategoryId, IntervalKm, IntervalDays,
+EffectiveFrom, EffectiveTo)`, and `VehicleServiceStatus` joins the rule in force.
+Not done here: it changes a view four pages depend on, ten days from submission,
+and the same reasoning as decision D-5 applies — an untested change is worse
+than a documented limitation.
+
+### G8 — Predictive alert thresholds are not modelled · *scope*
+
+The brief's history list ends with *"predictive alert thresholds are adjusted"*.
+There is no threshold anywhere in the schema: `PredictiveAlert` records that an
+alert **fired**, not the rule that decided it should.
+
+This is defensible and worth stating as a decision rather than an oversight —
+the brief itself says the raw telemetry is *"processed by external systems"*,
+so the thresholds live in the diagnostics equipment, not in this database. What
+the database is asked to keep is the resulting alert, and it does.
+
+The consequence is nonetheless real: if a threshold is loosened, older alerts
+cannot be distinguished from newer ones, and nothing in the schema says so.
+
 ---
 
 ## 4. Verification — the audit set
@@ -338,7 +398,7 @@ set is 0.
 
 Two steps, because the first one alone was wrong once.
 
-**Step 1 — selectivity.** `EXPLAIN FORMAT=JSON` over all 65 queries, keeping the
+**Step 1 — selectivity.** `EXPLAIN FORMAT=JSON` over all 66 queries, keeping the
 full table scans, and reading the optimiser's `filtered` estimate: the
 percentage of scanned rows the predicate keeps. **Low `filtered` is the case for
 an index**; high is the case against. 25 scans over ≥50 rows across 20 queries.

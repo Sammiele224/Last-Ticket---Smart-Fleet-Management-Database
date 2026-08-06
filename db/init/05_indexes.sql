@@ -22,7 +22,7 @@
 -- starts from measurement rather than from reading the WHERE clauses.
 --
 -- Step 1 — find the scans.
---   EXPLAIN FORMAT=JSON over all 65 queries in db/queries/01_workbench_queries.sql,
+--   EXPLAIN FORMAT=JSON over all 66 queries in db/queries/01_workbench_queries.sql,
 --   keeping every access with type = ALL. 25 such scans, across 20 queries.
 --
 -- Step 2 — rank them by selectivity.
