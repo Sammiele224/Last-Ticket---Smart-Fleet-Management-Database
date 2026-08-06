@@ -12,6 +12,7 @@ without error. Row counts quoted below are from that run.
 |---|---|---|
 | `db/queries/01_workbench_queries.sql` | 69 queries — everything a `SELECT` can answer | Paste into MySQL Workbench. No application needed. |
 | `db/queries/02_backend_logic.md` | 10 rules — everything a `SELECT` **cannot** | Only through the web app or the API. Each entry has the code, its embedded SQL, and the file and line. |
+| `db/queries/03_transactions.sql` | 4 transactions — T-1 to T-4, as runnable SQL | MySQL Workbench. Every one ends in `ROLLBACK`, so the file runs against the demo database without changing it. |
 
 The split is not "hard queries versus easy queries". A `SELECT` answers a
 question about rows that already exist and changes nothing. A rule reads several
