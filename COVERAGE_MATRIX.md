@@ -2,9 +2,23 @@
 
 Every business question and website use case, mapped to the thing that actually
 answers it, with the layer named. Verified by execution, not by reading: all 65
-queries in `db/queries/coverage_queries.sql` were run against a freshly built
+queries in `db/queries/01_workbench_queries.sql` were run against a freshly built
 database (`docker compose down -v && docker compose up -d`) and all 65 returned
 without error. Row counts quoted below are from that run.
+
+## The two deliverables this matrix indexes
+
+| File | Holds | How to run it |
+|---|---|---|
+| `db/queries/01_workbench_queries.sql` | 65 queries — everything a `SELECT` can answer | Paste into MySQL Workbench. No application needed. |
+| `db/queries/02_backend_logic.md` | 9 rules — everything a `SELECT` **cannot** | Only through the web app or the API. Each entry has the code, its embedded SQL, and the file and line. |
+
+The split is not "hard queries versus easy queries". A `SELECT` answers a
+question about rows that already exist and changes nothing. A rule reads several
+tables, *decides*, and *writes* the consequence in one transaction — a shape a
+`SELECT` does not have. The concrete test: `UPDATE Vehicle SET DepotId = 3` in
+Workbench moves the vehicle and writes no depot history; the same edit through
+the web app closes the open placement and opens a new one.
 
 ## How to read the Layer column
 
@@ -17,7 +31,7 @@ without error. Row counts quoted below are from that run.
 | **Backend + SQL** | The backend computes or enforces it; a query reads the result back. Both halves are listed. |
 
 The distinction that matters: **a query can verify a rule held, but cannot be
-the rule.** Section 6 of `coverage_queries.sql` (Q60–Q65) is the closest a
+the rule.** Section 6 of `01_workbench_queries.sql` (Q60–Q65) is the closest a
 `SELECT` gets — each returns 0 on healthy data.
 
 ---
@@ -50,7 +64,7 @@ the rule.** Section 6 of `coverage_queries.sql` (Q60–Q65) is the closest a
 | 15 | Which vehicles are assigned to which drivers | Q19 | SQL | `NOW() BETWEEN Start AND End`; `EndDatetime` is `NOT NULL`, so an assignment always says when the vehicle comes back. |
 | 16 | Which vehicles belong to each depot | Q20 | SQL | |
 | 17 | Vehicle maintenance history | Q21 | SQL | Activities rolled up per job. |
-| 18 | Vehicle downtime history | Q22 | SQL | ⚠️ Reads a hand-typed figure — see gap G3. |
+| 18 | Vehicle downtime history | Q22 | **Backend + SQL** | `rules.after_update_maintenance_job` derives `DowntimeHours` from the job's own timestamps when it closes; Q22 aggregates it. |
 | 19 | Current vehicle status | Q23 | SQL | |
 
 ### Workshop management — 8 of 10 answerable, 2 impossible
@@ -105,7 +119,7 @@ tables, not their queries.**
 |---|---|---|
 | Register vehicle | CRUD | |
 | Update odometer | CRUD | |
-| **Change depot** | CRUD | ⚠️ **Gap G2** — writes `Vehicle.DepotId` but not `VehicleDepotHistory`. |
+| **Change depot** | **Backend** | `rules.after_update_vehicle` closes the open `VehicleDepotHistory` row and opens a new one, same transaction. A bare `UPDATE` in Workbench does **not** — see `db/queries/02_backend_logic.md` §6. |
 | Change status | CRUD + **DB constraint** | `CHK_Vehicle_Status` restricts it to the five real states. |
 | Retire vehicle | CRUD | `Status = 'Retired'`; the service view excludes retired vehicles. |
 

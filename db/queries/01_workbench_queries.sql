@@ -1,27 +1,63 @@
 -- ===========================================================================
---  LogisticsCompanyDB — coverage queries
+--  LogisticsCompanyDB — PART 1 of 2: what plain SQL can answer
 --  Last Ticket Logistics
 -- ===========================================================================
 --
---  65 queries covering every item the coverage matrix marks Done, plus the
---  Partial and Impossible ones (recorded honestly rather than skipped).
+--  65 queries. Every one of them runs in MySQL Workbench on its own, with no
+--  application running: open the schema, paste, execute, read the answer.
+--
+--  This is one half of the delivered functionality. The other half is in
+--      db/queries/02_backend_logic.md
+--  and the line between them is worth stating precisely, because it is not
+--  "hard queries" versus "easy queries".
+--
+--  ---------------------------------------------------------------------------
+--  THE LINE
+--  ---------------------------------------------------------------------------
+--
+--  A SELECT answers a QUESTION about rows that already exist. Everything in
+--  this file is such a question: who has the most incidents, which vehicles are
+--  due for service, what did this job cost.
+--
+--  A rule DECIDES something and then WRITES it, inside one transaction, having
+--  read several tables in between. It cannot be a SELECT, because a SELECT
+--  returns rows and changes nothing. Those live in backend/app/rules.py and
+--  are documented in part 2.
+--
+--  The practical test — and the reason part 2 exists at all: run these in
+--  Workbench and they behave identically to the web app. But
+--
+--      UPDATE Vehicle SET DepotId = 3 WHERE VehicleId = 7;
+--
+--  in Workbench moves the vehicle and writes NO depot history, whereas the same
+--  change through the web app closes the open placement and opens a new one.
+--  Workbench bypasses the rule; there is nothing in the schema to stop it.
+--  Eight behaviours work that way, and part 2 lists each one with the code.
+--
+--  ---------------------------------------------------------------------------
+--  A NOTE ON SECTIONS 1 AND 5
+--  ---------------------------------------------------------------------------
+--
+--  Some queries here READ a column that a rule WROTE — safety scores, coaching
+--  sessions, suspended drivers. The query is still pure SQL and belongs in this
+--  file: asking "what are the scores" is a question. Producing them is not.
+--  Each such query names the rule that filled the column, so the two halves can
+--  be read together.
+--
+--  ---------------------------------------------------------------------------
+--  RUNNING IT
+--  ---------------------------------------------------------------------------
+--
+--  MySQL Workbench, against LogisticsCompanyDB. Or from a shell:
+--      docker exec -i fleet_db mysql -ufleet -pfleetpass LogisticsCompanyDB \
+--        < db/queries/01_workbench_queries.sql
 --
 --  NOT an init script. This file lives in db/queries/ deliberately: anything
---  placed in db/init/ is executed automatically the first time the MySQL
---  container starts.
+--  placed in db/init/ is executed automatically on the container's first boot.
 --
---  Run in MySQL Workbench against LogisticsCompanyDB, or:
---      docker exec -i fleet_db mysql -ufleet -pfleetpass LogisticsCompanyDB \
---        < db/queries/coverage_queries.sql
---
---  Every query here is read-only. Section 6 is the audit set — each of those
---  is meant to return 0 rows / 0 counts on healthy data.
---
---  What is NOT in this file, and cannot be: the business rules in
---  backend/app/rules.py. Those run inside a write transaction — they take a
---  decision between several queries and often write a side effect. A SELECT
---  can show the rows they left behind, never the rule. Section 6 is the
---  closest thing: it verifies the rules held.
+--  Every query is read-only. Section 6 is the audit set — each of those returns
+--  0 on healthy data, and it is the closest a SELECT gets to testing a rule:
+--  it cannot run the rule, but it can prove the rule held.
 -- ===========================================================================
 
 USE LogisticsCompanyDB;
