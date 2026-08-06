@@ -1,14 +1,17 @@
--- 05_indexes.sql — secondary indexes.
+-- ===========================================================================
+--  04_index.sql — SECONDARY INDEXES
+-- ===========================================================================
 --
--- Last, and deliberately so: building an index costs nothing on an empty table,
--- but MAINTAINING one costs on every insert. Creating these after 02, 03 and 04
--- means the ~500-row dataset loads against a bare table and the B-trees are
--- built once, in bulk, at the end.
+-- Runs after the seed, and deliberately so: building an index on an empty table
+-- costs nothing, but MAINTAINING one costs on every insert. Loading ~10 000
+-- rows with these already live would pay that cost 10 000 times to reach the
+-- same B-trees. Bare tables during the load; indexes built once, in bulk, here.
 --
--- Separate from 01_schema.sql because these are not part of the design. The
+-- Separate from 01_schema.sql because an index is not part of the design. The
 -- schema says what the data IS; an index is a bet about how it will be READ,
--- and it can be added or dropped without changing a single answer the database
--- gives. Keeping them apart means the schema file can be read as the model.
+-- and every one here could be dropped without changing a single answer the
+-- database gives — only how long it takes to give it. Keeping them apart means
+-- the schema file reads as the model.
 --
 -- ============================================================================
 -- HOW THESE THREE WERE CHOSEN

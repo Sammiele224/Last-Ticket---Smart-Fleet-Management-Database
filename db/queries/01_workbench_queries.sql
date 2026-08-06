@@ -171,7 +171,7 @@ ORDER BY   s.Score ASC, s.ScoreYear DESC, s.ScoreMonth DESC;
 --
 --     Numbered 66 although it sits here: it was added after the other 65 were
 --     numbered, and renumbering would invalidate every Qn reference in
---     COVERAGE_MATRIX.md, 02_backend_logic.md and 05_indexes.sql. Position in
+--     COVERAGE_MATRIX.md, 02_backend_logic.md and 04_index.sql. Position in
 --     the file follows meaning; the number only has to be unique.
 --
 --     Q6 answers "who is below the coaching threshold" — a score question.

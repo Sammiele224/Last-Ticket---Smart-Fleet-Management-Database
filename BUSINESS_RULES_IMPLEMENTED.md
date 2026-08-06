@@ -15,7 +15,7 @@ was updated so people meet the rules as guidance instead of as errors.
 |---|---|
 | `backend/app/rules.py` | **New.** All business logic: validators, the critical-event escalation, the scoring engine. |
 | `backend/app/api.py` | Hooks wired into POLICY; new `after_create` hook; generated-column fix; recalculation endpoint. |
-| `db/init/01_schema.sql` | The one rule expressible as a constraint (`UQ_IncidentReview_Current`), plus the supporting indexes. Declared with the table rather than bolted on by a later migration — an earlier draft put it in a `04_business_rules.sql` that was never committed, which left `rules.py` querying a `SupersededAt` column that did not exist and made every `Critical` safety event fail with HTTP 400. |
+| `db/init/01_schema.sql` | The one rule expressible as a constraint (`UQ_IncidentReview_Current`), declared inline on `IncidentReview` rather than bolted on by a later migration — an earlier draft put it in a `04_business_rules.sql` that was never committed, which left `rules.py` querying a `SupersededAt` column that did not exist and made every `Critical` safety event fail with HTTP 400. |
 | `docker-compose.yml` | `TZ` on both containers — without it "not in the past" was silently wrong. |
 | `frontend/static/assignments.js` | Start time floor tightened from midnight to now. |
 | `frontend/static/job-detail.js` + `.html` | Mechanic picker now only offers certified mechanics. |

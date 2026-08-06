@@ -1,3 +1,41 @@
+-- ===========================================================================
+--  01_schema.sql — STRUCTURE ONLY
+-- ===========================================================================
+--
+--  30 CREATE TABLE statements and nothing else. No data, no indexes, no views,
+--  no stored programs — each of those has its own file, because each answers a
+--  different question and they change for different reasons:
+--
+--      01_schema.sql   what the data IS            <- this file
+--      02_seed.sql     what data there is to try
+--      03_logic.sql    what the database DECIDES on its own
+--      04_index.sql    how the data is read fast
+--      05_view.sql     how the data is presented
+--
+--  MySQL runs everything in /docker-entrypoint-initdb.d in filename order on
+--  the container's FIRST boot only, so the numbers are execution order, and
+--  the order is dictated by dependency rather than by importance. See the
+--  header of each file for why it sits where it does.
+--
+--  Conventions applied throughout, so every table traces to a decision:
+--
+--    entity          one table, singular name — a row reads as one instance
+--    primary key     INT AUTO_INCREMENT named <Entity>Id
+--    candidate key   a NAMED unique constraint, so a violation says which rule
+--                    fired rather than reporting an anonymous index
+--    1:M mandatory   NOT NULL FK on the many side
+--    1:0..1          FK on the dependent side PLUS a UNIQUE on that FK
+--    M:N             bridge table, surrogate PK, UNIQUE on the natural pair
+--    weak entity     FK to the identifying parent with ON DELETE CASCADE —
+--                    the physical evidence of existence dependence
+--    domain rule     CHECK named CHK_<Table>_<Rule>
+--
+--  Referential actions are chosen per relationship, never by blanket rule:
+--  CASCADE everywhere would let deleting a driver erase the evidence behind a
+--  disciplinary decision, and RESTRICT everywhere would make a job card
+--  impossible to delete.
+-- ===========================================================================
+
 CREATE TABLE Depot (
   DepotId        INT AUTO_INCREMENT PRIMARY KEY,
   DepotName      VARCHAR(255) NOT NULL,
@@ -372,36 +410,3 @@ CREATE TABLE ActivityAssignment (
   CONSTRAINT FK_ActivityAssignment_MaintenanceActivity FOREIGN KEY (ActivityId) REFERENCES MaintenanceActivity(ActivityId) ON DELETE CASCADE,
   CONSTRAINT FK_ActivityAssignment_Mechanic FOREIGN KEY (MechanicId) REFERENCES Mechanic(MechanicId)
 );
-
--- ----------------------------------------------------------------------------
--- Derived reporting view
---
--- A view, not a column: whether a service is due changes every day and with
--- every odometer reading, so a stored value would be stale the moment it was
--- written. Due on whichever comes first — distance or time.
--- ----------------------------------------------------------------------------
-CREATE OR REPLACE VIEW VehicleServiceStatus AS
-SELECT
-  v.VehicleId,
-  v.RegistrationNumber,
-  v.Status,
-  v.DepotId,
-  v.Odometer,
-  v.LastServiceDate,
-  v.LastServiceOdometer,
-  c.ServiceIntervalKm,
-  c.ServiceIntervalDays,
-  DATE_ADD(v.LastServiceDate, INTERVAL c.ServiceIntervalDays DAY)  AS NextServiceDueDate,
-  v.LastServiceOdometer + c.ServiceIntervalKm                      AS NextServiceDueOdometer,
-  DATEDIFF(DATE_ADD(v.LastServiceDate, INTERVAL c.ServiceIntervalDays DAY), CURDATE()) AS DaysUntilDue,
-  (v.LastServiceOdometer + c.ServiceIntervalKm) - v.Odometer       AS KmUntilDue,
-  CASE
-    WHEN v.Status = 'Retired' THEN 'Retired'
-    WHEN DATE_ADD(v.LastServiceDate, INTERVAL c.ServiceIntervalDays DAY) < CURDATE()
-      OR v.Odometer >= v.LastServiceOdometer + c.ServiceIntervalKm            THEN 'Overdue'
-    WHEN DATE_ADD(v.LastServiceDate, INTERVAL c.ServiceIntervalDays DAY) < DATE_ADD(CURDATE(), INTERVAL 30 DAY)
-      OR v.Odometer >= v.LastServiceOdometer + c.ServiceIntervalKm - 2000     THEN 'Due soon'
-    ELSE 'OK'
-  END AS ServiceState
-FROM Vehicle v
-JOIN VehicleCategory c ON c.CategoryId = v.CategoryId;

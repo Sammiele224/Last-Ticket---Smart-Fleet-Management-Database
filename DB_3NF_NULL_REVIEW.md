@@ -8,7 +8,7 @@ inferred from reading the DDL.
 
 ## Part 1 — Full dataset (500 rows per main table)
 
-`db/init/03_bulk_data.sql` extends `02_seed.sql` rather than replacing it. The
+Section 2 of `db/init/02_seed.sql` extends the hand-written rows in section 1 rather than replacing them. The
 demo rows keep their original ids (admin login, `DRV001`, vehicle `29A-12345`,
 …), so anything referencing them by id or name still resolves.
 

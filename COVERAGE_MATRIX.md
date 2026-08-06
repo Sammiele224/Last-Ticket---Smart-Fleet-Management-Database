@@ -237,7 +237,7 @@ cannot see what changed from the new row alone:
 | `after_create_driver` / `after_create_vehicle` | Opens the first placement, so a subject never exists without one |
 | `after_update_driver` / `after_update_vehicle` | On a depot change: closes the open row with today's date, opens a new one — same transaction |
 
-`04_derive.sql` backfills the 26 subjects that predate the rule.
+Section 3 of `02_seed.sql` backfills the 26 subjects that predate the rule.
 
 **Invariant held:** exactly one open placement per subject, and its `DepotId`
 equals the subject's current `DepotId`. Verified end to end — a `PUT` moving
@@ -407,7 +407,7 @@ an index**; high is the case against. 25 scans over ≥50 rows across 20 queries
 candidate was benchmarked with its table inflated to ~256 000 rows, dropping and
 recreating the index around the query, three runs averaged.
 
-**Kept — three, in `db/init/05_indexes.sql`:**
+**Kept — three, in `db/init/04_index.sql`:**
 
 | Index | Rows examined | Time | Gain |
 |---|---|---|---|
@@ -438,7 +438,7 @@ The first `VehicleAssignment` row is the one that justifies the whole exercise:
 step 1 accepted it at `filtered` 11%, and only the benchmark showed it makes its
 query slower.
 
-**Placement.** The indexes live in `db/init/05_indexes.sql`, not in the schema,
+**Placement.** The indexes live in `db/init/04_index.sql`, not in the schema,
 and run last. Building an index costs nothing on an empty table but maintaining
 one costs on every insert, so the dataset loads against bare tables and the
 B-trees are built once at the end. Keeping them out of `01_schema.sql` also
