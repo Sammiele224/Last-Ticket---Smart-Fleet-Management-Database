@@ -150,7 +150,7 @@ INSERT INTO Mechanic (WorkshopId, MechanicCode, FullName, EmploymentStatus) VALU
 -- Dev credentials (CHANGE before any non-local deployment):
 --   admin         / admin123      Admin            (global)
 --   auditor1      / auditor123    Auditor          (global, read-only)
---   hn_manager    / depot123      Depot Manager    (Hanoi Central Depot)
+--   hn_manager    / depot123      Depot Manager    (Ha Noi Depot)
 --   hcmc_workshop / workshop123   Workshop Manager (HCMC Service Center)
 --   safety1       / safety123     Safety Officer   (unscoped)
 --   jdriver       / driver123     Driver           (linked to driver DRV001)
@@ -182,7 +182,7 @@ INSERT INTO `User` (Username, Email, PasswordHash, RoleId, DriverId, MechanicId,
   ('hn_manager', 'depot.hanoi@example.com',
      '$2b$12$M2rMsy1Oku85RVnfxzRqUuNruNIta.TuccqNIpUNcmVPnABQStlHe',
      (SELECT RoleId FROM Role WHERE RoleName = 'Depot Manager'),
-     NULL, NULL, (SELECT DepotId FROM Depot WHERE DepotName = 'Hanoi Central Depot'), NULL),
+     NULL, NULL, (SELECT DepotId FROM Depot WHERE DepotName = 'Ha Noi Depot'), NULL),
   ('hcmc_workshop', 'workshop.hcmc@example.com',
      '$2b$12$GGQozPDkFEmGJpG713jnWOZPMCRCJqyfQ2/x00Lv4gkc.e6wTIBDu',
      (SELECT RoleId FROM Role WHERE RoleName = 'Workshop Manager'),
