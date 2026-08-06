@@ -429,11 +429,11 @@ function wireCloseJob() {
     const submitBtn = e.target.querySelector('button[type="submit"]');
     submitBtn.disabled = true;
     try {
-      const downtime = document.getElementById("close-downtime").value;
       const cost = document.getElementById("close-cost").value;
+      // DowntimeHours is deliberately not sent: rules.after_update_maintenance_job
+      // derives it from OpenedDate and ClosedDate on the row itself.
       const updated = await API.put(`/api/maintenance-jobs/${job.JobId}`, {
         ClosedDate: MNT.nowLocalSql(),
-        DowntimeHours: downtime === "" ? null : Number(downtime),
         TotalCost: cost === "" ? null : Number(cost),
       });
       job = updated;
@@ -461,7 +461,11 @@ function wireCloseJob() {
 
 function openCloseJob() {
   const modal = document.getElementById("close-job-modal");
-  document.getElementById("close-downtime").value = Math.floor(MNT.hoursSince(job.OpenedDate));
+  // Preview only. The authoritative figure is computed server-side at the
+  // moment of closing, so this shows what that will be rather than collecting it.
+  const hours = MNT.hoursSince(job.OpenedDate);
+  document.getElementById("close-downtime-preview").textContent =
+    `${hours.toFixed(2)} hrs (open since ${MNT.formatDateTime(job.OpenedDate)})`;
   document.getElementById("close-cost").value = job.TotalCost ?? "";
   document.getElementById("close-job-error").hidden = true;
   MNT.openModal(modal);

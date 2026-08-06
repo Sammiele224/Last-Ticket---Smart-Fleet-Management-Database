@@ -201,6 +201,58 @@ arrive does not book a second session for the same period.
 | 3 | Vehicle status / overlap / past date / driver certs / score | Application (+ UI) |
 | 4 | Critical event escalation | Application |
 | 5 | Score calculation, ≤50 block, ≤75 coaching | Application |
+| 6 | Depot transfer writes history (driver and vehicle) | Application |
+| 7 | Opening a job takes the vehicle off the road; closing hands it back | Application |
+| 8 | Downtime is derived from the job's timestamps, never typed | Application |
+
+## 6. Depot placement is history, not a column
+
+`Driver.DepotId` and `Vehicle.DepotId` are a cache of *where is this now*. The
+table answering *where has it been* is the `*DepotHistory` pair, and nothing was
+writing to it — a transfer overwrote the current depot and the previous
+placement ceased to have existed. 13 drivers and 13 vehicles had no placement on
+record at all.
+
+`after_create_driver` / `after_create_vehicle` open the first placement;
+`after_update_*` close the open row and open a new one when `DepotId` changes,
+in the same transaction as the edit. The invariant: exactly one open row per
+subject, whose `DepotId` equals the subject's current one.
+
+This required a new `after_update` hook in `api.py`, which receives **both**
+sides of the edit — a rule reacting to a change cannot see what changed from the
+new row alone.
+
+## 7 & 8. A job moves the vehicle, and downtime is derived
+
+Opening a maintenance job moves the vehicle `Available → Maintenance`; closing
+it derives `DowntimeHours` from `OpenedDate`/`ClosedDate` and returns the
+vehicle to `Available` — but only when no *other* job is still open on it.
+Re-opening a closed job reverses both.
+
+Only `Available` vehicles are taken: an `In Use` one is out on a booking that
+already exists, and a `Retired` one is not coming back.
+
+Before this, a vehicle could sit at `Maintenance` with every job closed —
+invisible to dispatch, and the failure reads as *"we have no trucks"* rather
+than as a database error. The close form no longer asks for downtime either; it
+shows the derived figure, because an input invited the disagreement the audit
+query Q60 measured on two rows.
+
+## 9. Penalty conditions now follow the brief
+
+The base points always matched the brief's table; all three *conditions* did
+not. The seeded pair ("repeat high-severity within 30 days", "event resulted in
+a collision") appear nowhere in the brief, and the collision one could never
+fire — there is no `Collision` event type, so its lookup returned `NULL`.
+
+Now transcribed exactly: **>3 speeding in a month −10 · >2 fatigue warnings −15
+· any critical event −10**. Each is a fact about the driver's *month*, not about
+the severity row it is printed beside, so `_month_context` computes the three
+counts once per month.
+
+The consequence worth stating: a condition can fire for a severity the driver
+has no events in. One Critical event and no High events still trips the High
+rule's "any critical event", contributing −10 on an event count of zero.
 
 ---
 

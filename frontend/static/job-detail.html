@@ -86,12 +86,15 @@
   <div class="mnt-modal-backdrop" id="close-job-modal" hidden>
     <div class="mnt-modal">
       <h3>Close job</h3>
-      <p class="mnt-modal-subtitle">Confirm the final downtime and cost before closing.</p>
+      <p class="mnt-modal-subtitle">Confirm the final cost. Closing also returns the vehicle to the fleet.</p>
       <form id="close-job-form">
         <div class="mnt-field-row">
           <div class="mnt-field">
-            <label for="close-downtime">Downtime (hrs)</label>
-            <input id="close-downtime" type="number" min="0" step="0.5" />
+            <!-- Downtime is derived from the job's own timestamps when it
+                 closes, so it is shown here rather than asked for. Leaving it
+                 as an input invited a figure that disagreed with the clock. -->
+            <label>Downtime</label>
+            <output id="close-downtime-preview" class="mnt-field-static">—</output>
           </div>
           <div class="mnt-field">
             <label for="close-cost">Total cost (₫)</label>

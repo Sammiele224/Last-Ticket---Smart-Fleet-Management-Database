@@ -398,6 +398,101 @@ CREATE INDEX IX_MaintenanceJob_Priority_Closed
   ON MaintenanceJob (Priority, ClosedDate);
 
 -- ----------------------------------------------------------------------------
+-- Indexes chosen by selectivity, then confirmed by measurement
+--
+-- Method, in two steps:
+--
+--   1. EXPLAIN FORMAT=JSON over every query in db/queries/coverage_queries.sql,
+--      keep the full table scans, and read the optimiser's own `filtered`
+--      estimate — the percentage of scanned rows the predicate actually keeps.
+--      A LOW `filtered` is the case FOR an index: the scan reads a hundred rows
+--      to return ten, and a B-tree can go straight to those ten. A HIGH
+--      `filtered` is the case AGAINST: when a predicate keeps nine rows in ten,
+--      an index lookup plus a row fetch costs more than reading straight through.
+--
+--   2. Measure. The 500-row dataset cannot tell a scan from a seek, so each
+--      candidate was benchmarked with the table inflated to ~256 000 rows,
+--      dropping and recreating the index around the query. Three runs, averaged.
+--
+-- Step 2 is not a formality: it overturned one candidate that step 1 had
+-- accepted (see IX_VehicleAssignment_Period in the rejected list). Predicting
+-- from selectivity alone would have shipped an index that makes its query
+-- slower.
+--
+--   index                            rows examined      time      verdict
+--   ------------------------------------------------------------------------
+--   IX_SafetyEvent_Timestamp_Driver  255 498 -> 52      421->12ms  keep  35x
+--   IX_TrainingSession_Type_Status   254 290 -> 11 146  102->16ms  keep  6.4x
+--   IX_DriverCertification_Expiry    255 960 -> 3 251    74->13ms  keep  5.7x
+--   IX_IncidentReview_Status         249 795 -> 110 464  94->34ms  keep  2.8x
+--   IX_DriverSafetyScore_Score         4 500 -> 72       19-> 9ms  keep  2.1x
+-- ----------------------------------------------------------------------------
+
+-- ReviewStatus = 'Pending'. Q12, Q13, and the safety dashboard tile, which
+-- recounts open reviews on every page load. The weakest of the keepers: at
+-- volume the status distribution flattens, so it halves the work rather than
+-- eliminating it.
+CREATE INDEX IX_IncidentReview_Status ON IncidentReview (ReviewStatus);
+
+-- SessionType = 'Coaching'. Q14, Q15. Status trails the type because "coaching
+-- sessions still outstanding" asks for both, in that order.
+CREATE INDEX IX_TrainingSession_Type_Status ON TrainingSession (SessionType, SessionStatus);
+
+-- The 30-day expiry window (filtered 11%), and 30% for "already expired".
+-- Q3, Q4, Q5 and the dashboard's expiring-soon tile all range-scan this column,
+-- and licence expiry is the most-asked safety question in the brief.
+CREATE INDEX IX_DriverCertification_Expiry ON DriverCertification (ExpiryDate);
+CREATE INDEX IX_MechanicCertification_Expiry ON MechanicCertification (ExpiryDate);
+
+-- Score <= 50 and Score <= 75, the two thresholds the brief sets. This is the
+-- predicate behind the assignment block, so it runs on every dispatch rather
+-- than only on a report.
+CREATE INDEX IX_DriverSafetyScore_Score ON DriverSafetyScore (Score);
+
+-- Status = 'Available' (filtered 10%). Q16, Q17, Q18 filter it and Q23 groups
+-- by it, and the index is chosen — but Vehicle holds one row per vehicle, so at
+-- 500 rows the gain is below the noise floor (11ms either way). Kept on the
+-- shape of the query rather than on a measurement, which is stated here rather
+-- than dressed up as a result.
+CREATE INDEX IX_Vehicle_Status ON Vehicle (Status);
+
+-- REJECTED — each was built and measured before being discarded:
+--
+--   VehicleAssignment (StartDatetime, EndDatetime)
+--       Predicted to help Q19 ("who is out right now", filtered 11%). It does
+--       halve rows examined, 255 750 -> 127 875, and it makes the query SLOWER:
+--       64ms -> 76ms. NOW() BETWEEN Start AND End is a range on the leading
+--       column only, so the index range-scans ~50% of the table and then does a
+--       row lookup for each hit — strictly worse than reading the table once.
+--       The lesson the numbers teach: rows examined is not the metric, and an
+--       index that halves it can still lose.
+--
+--   MaintenanceJob.ClosedDate IS NULL (open jobs)
+--       29ms -> 67ms. IX_MaintenanceJob_Priority_Closed already serves this;
+--       adding a second index on the same column gave the optimiser a worse
+--       choice to make.
+--
+--   MaintenanceJob.ClosedDate IS NOT NULL (closed jobs)
+--       49ms -> 47ms on 126 575 rows examined either way. Filtered 81-90%: the
+--       predicate excludes almost nothing, so there is nothing to skip.
+--
+--   MaintenanceJob.TotalCost         filtered 90% (Q34). Same reason.
+--   Driver.OperationalStatus         filtered 91%. Q49 ORs four conditions
+--                                    together; an OR across four columns cannot
+--                                    use a composite, and each alone is unselective.
+--   SafetyEvent.DepotId              Q61 compares two columns row by row
+--                                    (filtered 100%) — no predicate to serve.
+--   PredictiveAlert.ActionTaken      Q39/Q40 aggregate the whole table; a scan
+--                                    is the correct plan for an unfiltered GROUP BY.
+--   Every foreign key column         InnoDB already indexes all 46. A
+--                                    single-column index on a FK duplicates an
+--                                    existing B-tree and slows every write for no
+--                                    read benefit — the most common mistake in
+--                                    this exercise, and the reason this list
+--                                    starts from measurement and not from the
+--                                    WHERE clauses.
+
+-- ----------------------------------------------------------------------------
 -- Derived reporting view
 --
 -- A view, not a column: whether a service is due changes every day and with

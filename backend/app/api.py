@@ -58,6 +58,8 @@ POLICY: dict[str, dict] = {
     "Vehicle": {
         "read": ALL_ROLES, "write": {ADMIN, DEPOT_MGR},
         "scope": {DEPOT_MGR: "DepotId"},
+        "after_create": rules.after_create_vehicle,
+        "after_update": rules.after_update_vehicle,
     },
     "Workshop": {
         "read": ALL_ROLES, "write": {ADMIN, DEPOT_MGR},
@@ -67,6 +69,8 @@ POLICY: dict[str, dict] = {
         "read": {ADMIN, AUDITOR, DEPOT_MGR, SAFETY, DRIVER},
         "write": {ADMIN, DEPOT_MGR},
         "scope": {DEPOT_MGR: "DepotId", DRIVER: "DriverId"},
+        "after_create": rules.after_create_driver,
+        "after_update": rules.after_update_driver,
         "validate_delete": rules.validate_driver_delete,
         "before_delete": rules.before_delete_driver,
     },
@@ -122,6 +126,8 @@ POLICY: dict[str, dict] = {
     "MaintenanceJob": {
         "read": {ADMIN, AUDITOR, WORKSHOP_MGR}, "write": {ADMIN, WORKSHOP_MGR},
         "scope": {WORKSHOP_MGR: "WorkshopId"},
+        "after_create": rules.after_create_maintenance_job,
+        "after_update": rules.after_update_maintenance_job,
     },
     "MaintenanceActivity": {"read": {ADMIN, AUDITOR, WORKSHOP_MGR}, "write": {ADMIN, WORKSHOP_MGR}, "scope": {}},
     "ActivityAssignment": {
@@ -438,6 +444,12 @@ def _update(table: str, item_id: str, payload: dict, current: dict):
                 {**data, "__id": item_id},
             )
             row = _fetch_row(conn, table, policy, item_id)
+            # Same transaction, and it receives BOTH sides of the edit: a hook
+            # that reacts to a change (a depot transfer, a job being closed)
+            # cannot see what changed from the new row alone.
+            if "after_update" in policy:
+                policy["after_update"](conn, existing, row)
+                row = _fetch_row(conn, table, policy, item_id)
     except IntegrityError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, f"Constraint violation: {e.orig}")
     except SQLAlchemyError as e:

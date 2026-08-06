@@ -6178,9 +6178,13 @@ INSERT INTO `DriverSafetyScore` (`ScoreId`, `DriverId`, `ScoreYear`, `ScoreMonth
   (499, 175, 2026, 2, 100.0),
   (500, 7, 2026, 6, 100.0);
 
--- DriverSafetyScoreDetail: +466 rows -> 472 total  (Base = EventCount x rule points; extra only for repeat High months)
+-- DriverSafetyScoreDetail: +466 rows -> 473 total  (Base = EventCount x rule points)
+-- The first row is numbered 473 rather than 7: 02_seed.sql now writes seven
+-- breakdown rows, not six, because a Critical event deducts on two rules at
+-- once. DetailId 7 is therefore taken. Nothing references DetailId, so the
+-- value only has to be unique.
 INSERT INTO `DriverSafetyScoreDetail` (`DetailId`, `ScoreId`, `SeverityId`, `RuleId`, `EventCount`, `BasePointsDeducted`, `AdditionalConditionTriggered`, `AdditionalPointsDeducted`) VALUES
-  (7, 6, 1, 1, 1, 2.0, FALSE, 0.0),
+  (473, 6, 1, 1, 1, 2.0, FALSE, 0.0),
   (8, 7, 1, 1, 1, 2.0, FALSE, 0.0),
   (9, 8, 2, 2, 1, 5.0, FALSE, 0.0),
   (10, 9, 2, 2, 1, 5.0, FALSE, 0.0),

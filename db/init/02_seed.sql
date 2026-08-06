@@ -334,25 +334,36 @@ OR (a.ActivityTypeName = 'Heavy Vehicle Repair'
 -- Safety scoring rules
 -- ---------------------------------------------------------------------------
 
+-- Transcribed from the brief's Event Penalties table (page 7). The condition
+-- text is the exact wording, because rules._additional_condition_met matches on
+-- it — free text cannot be evaluated generically, so the string IS the link
+-- between the data and the code that applies it.
+--
+-- Each condition is a fact about the driver's MONTH, not about the severity row
+-- it sits beside: "more than 3 speeding events" counts speeding of any severity.
 INSERT INTO SafetyEventPenaltyRule (SeverityId, PointsDeducted, ConditionDescription, AdditionalDeductionPoints, EffectiveFrom, EffectiveTo) VALUES
-  (1,  2.00, NULL,                                        NULL,  '2024-01-01', NULL), -- 1 Low
-  (2,  5.00, NULL,                                        NULL,  '2024-01-01', NULL), -- 2 Medium
-  (3, 10.00, 'Repeat high-severity event within 30 days', 5.00, '2024-01-01', NULL), -- 3 High
-  (4, 20.00, 'Event resulted in a collision',            10.00, '2024-01-01', NULL); -- 4 Critical
+  (1,  2.00, 'More than 3 speeding events in a month',  10.00, '2024-01-01', NULL), -- 1 Low
+  (2,  5.00, 'More than 2 fatigue warnings in a month', 15.00, '2024-01-01', NULL), -- 2 Medium
+  (3, 10.00, 'Any critical event',                      10.00, '2024-01-01', NULL), -- 3 High
+  (4, 20.00, NULL,                                       NULL, '2024-01-01', NULL); -- 4 Critical
 
 -- ---------------------------------------------------------------------------
 -- Safety events & reviews
 -- ---------------------------------------------------------------------------
 
+-- EventTypeId: 1 Harsh Braking · 2 Rapid Acceleration · 3 Excessive Speeding
+--              4 Sharp Cornering · 5 Excessive Idling · 6 Fatigue Warning
+--              7 Seatbelt Violation · 8 Phone Distraction Alert
+-- SeverityId:  1 Low · 2 Medium · 3 High · 4 Critical
 INSERT INTO SafetyEvent (VehicleId, DriverId, DepotId, EventTypeId, SeverityId, EventTimestamp, Odometer) VALUES
-  (1, 1, 1, 1, 1, '2026-05-10 10:15:00',  84010), -- 1 harsh braking (low)
-  (1, 1, 1, 2, 2, '2026-05-15 14:20:00',  84200), -- 2 speeding (medium)
-  (2, 2, 2, 2, 2, '2026-06-01 09:00:00',  41200), -- 3 speeding (medium)
-  (3, 3, 3, 5, 4, '2026-03-20 16:45:00', 120000), -- 4 collision (critical)
-  (6, 6, 3, 1, 1, '2026-06-10 08:30:00',  32800), -- 5 harsh braking (low)
-  (4, 4, 1, 3, 2, '2026-06-18 11:00:00',  14800), -- 6 harsh cornering (medium)
-  (1, 1, 1, 4, 1, '2026-06-25 13:10:00',  84500), -- 7 rapid acceleration (low)
-  (3, 3, 3, 2, 3, '2026-02-11 17:30:00', 119000); -- 8 speeding (high)
+  (1, 1, 1, 1, 1, '2026-05-10 10:15:00',  84010), -- 1 D1 harsh braking (low)
+  (1, 1, 1, 2, 2, '2026-05-15 14:20:00',  84200), -- 2 D1 rapid acceleration (medium)
+  (2, 2, 2, 2, 2, '2026-06-01 09:00:00',  41200), -- 3 D2 rapid acceleration (medium)
+  (3, 3, 3, 5, 4, '2026-03-20 16:45:00', 120000), -- 4 D3 excessive idling (CRITICAL)
+  (6, 6, 3, 1, 1, '2026-06-10 08:30:00',  32800), -- 5 D6 harsh braking (low)
+  (4, 4, 1, 3, 2, '2026-06-18 11:00:00',  14800), -- 6 D4 excessive speeding (medium)
+  (1, 1, 1, 4, 1, '2026-06-25 13:10:00',  84500), -- 7 D1 sharp cornering (low)
+  (3, 3, 3, 2, 3, '2026-02-11 17:30:00', 119000); -- 8 D3 rapid acceleration (high)
 
 INSERT INTO IncidentReview (SafetyEventId, ReviewDate, Reviewer, Comments, Recommendation, ReviewStatus) VALUES
   (4, '2026-03-22', 'Safety Officer Tran', 'Collision at intersection; vehicle damage moderate.', 'Mandatory retraining and suspension review.', 'Completed'), -- 1
@@ -377,13 +388,22 @@ INSERT INTO DriverSafetyScore (DriverId, ScoreYear, ScoreMonth, Score) VALUES
   (3, 2026, 2, 90.00),  -- 4
   (2, 2026, 6, 95.00);  -- 5
 
+-- These reproduce exactly what rules.recalculate_month computes, so a fresh
+-- database and a recalculated one agree — audit query Q63 checks that each
+-- score equals 100 minus the sum of its own breakdown.
+--
+-- Score 3 is the one worth reading: the driver's single Critical event costs 20
+-- on the Critical rule, and separately satisfies the HIGH rule's condition
+-- ("Any critical event") for a further 10 — even though the driver had no High
+-- events that month, which is why that row carries an EventCount of 0.
 INSERT INTO DriverSafetyScoreDetail (ScoreId, SeverityId, RuleId, EventCount, BasePointsDeducted, AdditionalConditionTriggered, AdditionalPointsDeducted) VALUES
-  (1, 1, 1, 1,  2.00, FALSE,  0.00),  -- D1 May: 1 low
+  (1, 1, 1, 1,  2.00, FALSE,  0.00),  -- D1 May: 1 low                     -> 93
   (1, 2, 2, 1,  5.00, FALSE,  0.00),  -- D1 May: 1 medium
-  (2, 1, 1, 1,  2.00, FALSE,  0.00),  -- D1 Jun: 1 low
-  (3, 4, 4, 1, 20.00, TRUE,  10.00),  -- D3 Mar: 1 critical collision
-  (4, 3, 3, 1, 10.00, FALSE,  0.00),  -- D3 Feb: 1 high
-  (5, 2, 2, 1,  5.00, FALSE,  0.00);  -- D2 Jun: 1 medium
+  (2, 1, 1, 1,  2.00, FALSE,  0.00),  -- D1 Jun: 1 low                     -> 98
+  (3, 3, 3, 0,  0.00, TRUE,  10.00),  -- D3 Mar: no High events, but a critical occurred
+  (3, 4, 4, 1, 20.00, FALSE,  0.00),  -- D3 Mar: 1 critical                -> 70
+  (4, 3, 3, 1, 10.00, FALSE,  0.00),  -- D3 Feb: 1 high, no critical       -> 90
+  (5, 2, 2, 1,  5.00, FALSE,  0.00);  -- D2 Jun: 1 medium                  -> 95
 
 -- ---------------------------------------------------------------------------
 -- Vehicle assignments (driver <-> vehicle over time)

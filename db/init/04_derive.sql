@@ -122,3 +122,56 @@ WHERE j.ClosedDate IS NULL
     SELECT 1 FROM MaintenanceActivity a
     JOIN ActivityType t ON t.ActivityTypeId = a.ActivityTypeId
     WHERE a.JobId = j.JobId AND t.ActivityTypeName = 'Emergency Repair');
+
+-- ---------------------------------------------------------------------------
+-- 3. Downtime is derived, never typed
+-- ---------------------------------------------------------------------------
+-- rules.after_update_maintenance_job computes this on every close. The rows
+-- loaded above predate the rule, and the audit query Q60 found two whose stored
+-- figure disagreed with their own two timestamps. Recomputing here means a
+-- freshly built database starts consistent instead of starting with two known
+-- wrong rows that the rule will never revisit.
+UPDATE MaintenanceJob
+SET DowntimeHours = ROUND(TIMESTAMPDIFF(MINUTE, OpenedDate, ClosedDate) / 60, 2)
+WHERE ClosedDate IS NOT NULL;
+
+-- ---------------------------------------------------------------------------
+-- 4. Vehicle status agrees with the workshop
+-- ---------------------------------------------------------------------------
+-- The same invariant rules.after_create_maintenance_job and _release_vehicle
+-- maintain from now on: a vehicle with an open job is in the workshop, and one
+-- with none is not still sitting there.
+--
+-- 'In Use' is left alone in both directions — it has a live assignment in
+-- 03_bulk_data.sql, and contradicting that booking to satisfy a status column
+-- would trade one inconsistency for another. 'Retired' and 'Awaiting
+-- Inspection' are deliberate states, not leftovers, so they stay too.
+UPDATE Vehicle v SET v.Status = 'Maintenance'
+WHERE v.Status = 'Available'
+  AND EXISTS (SELECT 1 FROM MaintenanceJob j
+              WHERE j.VehicleId = v.VehicleId AND j.ClosedDate IS NULL);
+
+UPDATE Vehicle v SET v.Status = 'Available'
+WHERE v.Status = 'Maintenance'
+  AND NOT EXISTS (SELECT 1 FROM MaintenanceJob j
+                  WHERE j.VehicleId = v.VehicleId AND j.ClosedDate IS NULL);
+
+-- ---------------------------------------------------------------------------
+-- 5. Every driver and vehicle has an open depot placement
+-- ---------------------------------------------------------------------------
+-- rules.after_create_driver / after_create_vehicle open one on creation, and
+-- the after_update pair close and reopen it on transfer. The rows loaded above
+-- predate all four, leaving 13 drivers and 13 vehicles with no placement on
+-- record at all — so "where has this been" had no answer for them.
+--
+-- Backdated to CreatedAt where the row has one, because the placement began
+-- when the vehicle joined the fleet, not when this script happened to run.
+INSERT INTO DriverDepotHistory (DriverId, DepotId, StartDate)
+SELECT d.DriverId, d.DepotId, CURDATE()
+FROM Driver d
+WHERE NOT EXISTS (SELECT 1 FROM DriverDepotHistory h WHERE h.DriverId = d.DriverId);
+
+INSERT INTO VehicleDepotHistory (VehicleId, DepotId, StartDate)
+SELECT v.VehicleId, v.DepotId, COALESCE(DATE(v.CreatedAt), CURDATE())
+FROM Vehicle v
+WHERE NOT EXISTS (SELECT 1 FROM VehicleDepotHistory h WHERE h.VehicleId = v.VehicleId);

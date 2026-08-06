@@ -181,44 +181,63 @@ prove the absence rather than quietly omitting the questions.
 
 **Not a defect** — a recorded scope decision. Leave as is.
 
-### G2 — Changing a vehicle's depot does not write history · *real*
+### G2 — Depot transfers now write history · ✅ **FIXED**
 
-`vehicles.js` PUTs `DepotId` straight onto `Vehicle`. Nothing writes
-`VehicleDepotHistory`. The same applies to drivers.
+`vehicles.js` PUT `DepotId` straight onto `Vehicle` and nothing wrote
+`VehicleDepotHistory`; the same applied to drivers. 13 vehicles and 13 drivers
+had no placement on record at all.
 
-```
-Vehicles with NO depot-history row at all   13
-Drivers with NO depot-history row at all    13
-Vehicles whose open history row <> DepotId   0
-```
+**Fixed** by four hooks in `rules.py`, wired through a new `after_update` hook
+in `api.py` that receives both sides of the edit — a rule reacting to a *change*
+cannot see what changed from the new row alone:
 
-The invariant holds today only because nobody has changed a depot through the
-app. The brief requires history to survive a transfer (*"Historical records must
-remain available even when drivers transfer depots… vehicles are reassigned"*).
+| Hook | Does |
+|---|---|
+| `after_create_driver` / `after_create_vehicle` | Opens the first placement, so a subject never exists without one |
+| `after_update_driver` / `after_update_vehicle` | On a depot change: closes the open row with today's date, opens a new one — same transaction |
 
-**Fix:** a `before_update` hook that closes the open history row and opens a new
-one in the same transaction. Roughly 15 lines in `rules.py`.
+`04_derive.sql` backfills the 26 subjects that predate the rule.
 
-### G3 — Closing a job does not release the vehicle, and downtime is typed by hand · *real*
+**Invariant held:** exactly one open placement per subject, and its `DepotId`
+equals the subject's current `DepotId`. Verified end to end — a `PUT` moving
+vehicle 7 from depot 2 to depot 1 left history row 4 closed at `2026-08-06` and
+opened row 514, with exactly one open placement.
 
-```
-Vehicles stuck 'Maintenance' with every job closed    1
-Open jobs whose vehicle is NOT 'Maintenance'         40
-Stored downtime disagreeing with the wall clock       2   (Q60)
-```
+### G3 — Closing a job releases the vehicle and derives downtime · ✅ **FIXED**
 
-Two separate problems in one flow:
+Two problems in one flow, both closed:
 
-1. **Release.** `job-detail.js` closes the job and resolves the linked alert,
-   but never sets `Vehicle.Status` back to `Available`. A vehicle can sit at
-   `Maintenance` with no open job — invisible to dispatch. The failure shows up
-   as *"we have no trucks"*, not as a database error.
-2. **Downtime.** `DowntimeHours` comes from a form field. It is derivable
-   exactly — `TIMESTAMPDIFF(MINUTE, OpenedDate, ClosedDate)/60` — and Q60 finds
-   2 rows where the typed figure and the clock disagree.
+1. **Release.** Closing a job never set `Vehicle.Status` back. A vehicle could
+   sit at `Maintenance` with no open job — invisible to dispatch, and the
+   failure reads as *"we have no trucks"* rather than as a database error.
+2. **Downtime.** `DowntimeHours` came from a form field, and Q60 found 2 rows
+   where the typed figure disagreed with the job's own timestamps.
 
-**Fix:** an `after_update` hook that derives `DowntimeHours` on close and sets
-the vehicle to `Available` **only if it has no other open job**.
+**Fixed** by `after_create_maintenance_job` and `after_update_maintenance_job`:
+
+- Opening a job moves the vehicle `Available → Maintenance`. Only from
+  `Available`: an `In Use` vehicle is out on a booking that already exists and a
+  `Retired` one is not coming back, so overwriting either would contradict a
+  record written elsewhere.
+- Closing derives `DowntimeHours` from `OpenedDate`/`ClosedDate` and hands the
+  vehicle back — **guarded on there being no other open job**, so closing one of
+  two does not advertise the vehicle as available while the second runs.
+- Re-opening a closed job reverses both.
+
+The close form no longer asks for downtime; it shows the derived figure instead,
+because leaving it as an input invited exactly the disagreement Q60 measured.
+
+**Verified end to end:** open → `Maintenance`; close a 09:00→14:30 job with no
+`DowntimeHours` in the request → `5.50` stored and status `Available`; with two
+jobs open, closing the first leaves `Maintenance` and closing the second returns
+`Available`.
+
+| Check | Before | After |
+|---|---|---|
+| Q60 downtime disagreeing with the clock | 2 | **0** |
+| Vehicles stuck `Maintenance` with every job closed | 1 | **0** |
+| Open jobs whose vehicle is not `Maintenance` | 40 | **0** |
+| Vehicles / drivers with no depot history | 26 | **0** |
 
 ### G4 — Alert → job conversion is not atomic · *minor*
 
@@ -233,26 +252,49 @@ Q3 has to spell out `'Standard Licence'`, `'Heavy Vehicle Licence'` by name. A
 `Certification.CertificationType` column would make the question askable
 properly. Recorded in the query's own comment.
 
-### G6 — The seeded penalty rules do not match the brief · *worth a decision*
+### G6 — Penalty rules now match the brief · ✅ **FIXED**
 
-The brief's Event Penalties table (page 7) against what is seeded:
+The base points always matched; all three *conditions* did not. The seed carried
+"Repeat high-severity event within 30 days" (−5) and "Event resulted in a
+collision" (−10), neither of which appears in the brief — and the brief's own
+three conditions were not implemented at all. Worse, the collision condition
+could never fire: there is no `Collision` event type in the brief's list, so the
+lookup it depended on returned `NULL`.
 
-| Severity | Brief: points | Brief: condition | Brief: extra | Seeded: condition | Seeded: extra |
-|---|---|---|---|---|---|
-| Low | −2 | More than 3 speeding events in a month | −10 | *none* | *none* |
-| Medium | −5 | More than 2 fatigue warnings in a month | −15 | *none* | *none* |
-| High | −10 | Any critical event | −10 | Repeat high-severity event within 30 days | −5 |
-| Critical | −20 | — | — | Event resulted in a collision | −10 |
+Now transcribed exactly (page 7):
 
-**Base points match. All three conditions differ**, and the additional
-deductions differ. `rules._additional_condition_met` implements the seeded
-version, so the code and the data agree with each other — they just do not agree
-with the brief.
+| Severity | Points | Condition | Additional |
+|---|---|---|---|
+| Low | −2 | More than 3 speeding events in a month | −10 |
+| Medium | −5 | More than 2 fatigue warnings in a month | −15 |
+| High | −10 | Any critical event | −10 |
+| Critical | −20 | — | — |
 
-This is a defensible reading (the brief's condition column is offset in the
-original spreadsheet and does not clearly bind to a severity row), but it should
-be **stated as an interpretation** rather than left to be spotted. Changing it
-is a seed edit plus three lines in `_additional_condition_met`.
+**The interpretation, stated rather than buried:** every condition is a fact
+about the driver's *month*, not about the severity bucket it is printed beside.
+"More than 3 speeding events" counts speeding of any severity. `_month_context`
+computes the three counts in one pass per month and
+`_additional_condition_met` matches on the stored condition text.
+
+The consequence worth knowing: **a condition can fire for a severity the driver
+has no events in.** A driver with one Critical event and no High events still
+trips the High rule's "Any critical event", so that rule contributes −10 on an
+event count of zero. Requiring a High event first would make the deduction
+depend on how the incident happened to be graded, which is not what the table
+says.
+
+**Verified against four cases:**
+
+| Case | Setup | Expected | Actual |
+|---|---|---|---|
+| A | 4 speeding events, all Low | 100 − 8 − 10 = **82** | 82.00 ✅ |
+| B | 3 fatigue warnings, all Medium | 100 − 15 − 15 = **70** | 70.00 ✅ |
+| C | 1 Critical, no High events | 100 − 20 − 10 = **70** | 70.00 ✅ |
+| D | 2 speeding only — below threshold | 100 − 4 = **96** | 96.00 ✅ |
+
+Case C's breakdown stores two rows: `High, count 0, triggered, −10` and
+`Critical, count 1, −20`. Q63 (score equals 100 minus its own breakdown) returns
+**0**.
 
 ---
 
@@ -260,20 +302,60 @@ is a seed edit plus three lines in `_additional_condition_met`.
 
 Q60–Q65 each return 0 on healthy data. Actual results on the rebuilt database:
 
-| Check | Result |
-|---|---|
-| Q60 Stored downtime disagreeing with the wall clock | **2** ⚠️ gap G3 |
-| Q61 Safety event whose depot contradicts its driver's | 0 ✅ |
-| Q62 Scoped role with no scope (ghost account) | 0 ✅ |
-| Q63 Score disagreeing with its own breakdown | 0 ✅ |
-| Q64 Vehicle booked to two drivers at once | 0 ✅ |
-| Q65 Uncertified driver assignments | **3** ⚠️ |
-| Q65 Uncertified mechanic bookings | **6** ⚠️ |
+| Check | Was | Now |
+|---|---|---|
+| Q60 Stored downtime disagreeing with the wall clock | 2 ⚠️ | **0** ✅ |
+| Q61 Safety event whose depot contradicts its driver's | 0 | **0** ✅ |
+| Q62 Scoped role with no scope (ghost account) | 0 | **0** ✅ |
+| Q63 Score disagreeing with its own breakdown | 0 | **0** ✅ |
+| Q64 Vehicle booked to two drivers at once | 0 | **0** ✅ |
+| Q65 Uncertified driver assignments | 3 ⚠️ | 3 ⚠️ |
+| Q65 Uncertified mechanic bookings | 6 ⚠️ | 6 ⚠️ |
 
 The 9 certification violations are hand-written seed rows that **predate the
 rules**. Validators run on write, so existing rows are untouched — this is
 stated openly in `BUSINESS_RULES_IMPLEMENTED.md` rather than hidden by deleting
-the rows.
+the rows. They are the one deliberate exception: everything else in the audit
+set is 0.
+
+---
+
+## 4a. Index selection — measured, not guessed
+
+Two steps, because the first one alone was wrong once.
+
+**Step 1 — selectivity.** `EXPLAIN FORMAT=JSON` over all 65 queries, keeping the
+full table scans, and reading the optimiser's `filtered` estimate: the
+percentage of scanned rows the predicate keeps. **Low `filtered` is the case for
+an index**; high is the case against. 25 scans over ≥50 rows across 20 queries.
+
+**Step 2 — measurement.** 500 rows cannot tell a scan from a seek, so each
+candidate was benchmarked with its table inflated to ~256 000 rows, dropping and
+recreating the index around the query, three runs averaged.
+
+| Index | Rows examined | Time | Verdict |
+|---|---|---|---|
+| `IX_SafetyEvent_Timestamp_Driver` | 255 498 → 52 | 421 → 12 ms | **keep — 35×** |
+| `IX_TrainingSession_Type_Status` | 254 290 → 11 146 | 102 → 16 ms | **keep — 6.4×** |
+| `IX_DriverCertification_Expiry` | 255 960 → 3 251 | 74 → 13 ms | **keep — 5.7×** |
+| `IX_IncidentReview_Status` | 249 795 → 110 464 | 94 → 34 ms | **keep — 2.8×** |
+| `IX_DriverSafetyScore_Score` | 4 500 → 72 | 19 → 9 ms | **keep — 2.1×** |
+| `IX_Vehicle_Status` | 500 → 315 | 11 → 11 ms | keep on shape; unmeasurable at 500 rows |
+
+**Rejected, each built and measured first:**
+
+| Candidate | Result | Why |
+|---|---|---|
+| `VehicleAssignment (Start, End)` | 255 750 → 127 875 rows, **64 → 76 ms** | Halves rows examined and is *slower*. `NOW() BETWEEN Start AND End` ranges on the leading column only, so it index-scans ~50% of the table then fetches each row. **Rows examined is not the metric.** |
+| `MaintenanceJob (ClosedDate)` open jobs | 29 → 67 ms | `IX_MaintenanceJob_Priority_Closed` already serves it; a second index on the same column gave the optimiser a worse choice. |
+| `MaintenanceJob (ClosedDate)` closed jobs | 49 → 47 ms | `filtered` 81–90% — the predicate excludes almost nothing. |
+| `Driver.OperationalStatus` | not built | `filtered` 91%; Q49 ORs four columns, which no composite can serve. |
+| `SafetyEvent.DepotId` | not built | Q61 compares two columns row by row — no predicate to serve. |
+| Every FK column | not built | InnoDB already indexes all 46. A single-column FK index duplicates an existing B-tree and slows writes for no read gain. |
+
+The `VehicleAssignment` row is the one that justifies the whole exercise: step 1
+accepted it at `filtered` 11%, and only the benchmark showed it makes its query
+slower.
 
 ---
 
@@ -293,13 +375,13 @@ the rows.
 
 | | Count | Which |
 |---|---|---|
-| Fully covered | 34 | |
-| Has a gap | 4 | Change depot (G2) · Close job (G3) · Calculate downtime (G3) · Convert alert→job (G4) |
+| Fully covered | 37 | includes Change depot, Close job and Calculate downtime, all fixed |
+| Has a gap | 1 | Convert alert→job (G4) — two API calls, not atomic |
 
 **Rules by layer:**
 
 | Layer | Rules |
 |---|---|
 | **Database constraint** — cannot be bypassed | One live `IncidentReview` per event, history kept · `CHK_Vehicle_Status` · 20 `CHECK`s · 46 FKs · 20 `UNIQUE`s |
-| **Backend** — reachable through Swagger and curl, so a disabled button stops nobody | Mechanic certification · vehicle assignment (8 checks) · critical-event escalation · score calculation, ≤ 50 block, ≤ 75 coaching · driver deletion |
+| **Backend** — reachable through Swagger and curl, so a disabled button stops nobody | Mechanic certification · vehicle assignment (8 checks) · critical-event escalation · score calculation, ≤ 50 block, ≤ 75 coaching · driver deletion · **depot-transfer history** · **job open/close ↔ vehicle availability** · **derived downtime** |
 | **Frontend** — guidance only, never the enforcement | Certified-mechanic dropdown · date floor · hiding unassignable vehicles |
