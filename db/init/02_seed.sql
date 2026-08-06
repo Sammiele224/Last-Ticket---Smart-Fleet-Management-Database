@@ -13,13 +13,16 @@ VALUES
 -- VehicleCategory
 -- ---------------------------------------------------------------------------
 
-INSERT INTO VehicleCategory (CategoryName)
+-- Heavier and colder work harder: a refrigerated body runs its compressor at
+-- every stop, and a heavy tractor unit carries the most load per kilometre. An
+-- electric van has no oil service, so it goes furthest between visits.
+INSERT INTO VehicleCategory (CategoryName, ServiceIntervalKm, ServiceIntervalDays)
 VALUES
-  ('Delivery Van'),
-  ('Refrigerated Truck'),
-  ('Electric Van'),
-  ('Service Vehicle'),
-  ('Heavy Transport Truck');
+  ('Delivery Van',          15000, 365),
+  ('Refrigerated Truck',    20000, 180),
+  ('Electric Van',          25000, 365),
+  ('Service Vehicle',       15000, 365),
+  ('Heavy Transport Truck', 30000, 180);
 
 -- ---------------------------------------------------------------------------
 -- ActivityType

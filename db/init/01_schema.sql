@@ -5,10 +5,17 @@ CREATE TABLE Depot (
   CONSTRAINT UQ_Depot_DepotName UNIQUE (DepotName)
 );
 
+-- Service intervals live on the CATEGORY, not the vehicle: a heavy truck and a
+-- delivery van are serviced on different schedules, but every heavy truck
+-- shares one. The vehicle only records what actually happened to it.
 CREATE TABLE VehicleCategory (
-  CategoryId     INT AUTO_INCREMENT PRIMARY KEY,
-  CategoryName   VARCHAR(50) NOT NULL,
-  CONSTRAINT UQ_VehicleCategory_CategoryName UNIQUE (CategoryName)
+  CategoryId          INT AUTO_INCREMENT PRIMARY KEY,
+  CategoryName        VARCHAR(50) NOT NULL,
+  ServiceIntervalKm   INT NOT NULL DEFAULT 20000,
+  ServiceIntervalDays INT NOT NULL DEFAULT 365,
+  CONSTRAINT UQ_VehicleCategory_CategoryName UNIQUE (CategoryName),
+  CONSTRAINT CHK_VehicleCategory_ServiceKm   CHECK (ServiceIntervalKm > 0),
+  CONSTRAINT CHK_VehicleCategory_ServiceDays CHECK (ServiceIntervalDays > 0)
 );
 
 CREATE TABLE ActivityType (
@@ -54,10 +61,19 @@ CREATE TABLE Vehicle (
   Status             VARCHAR(20) NOT NULL DEFAULT 'Available',
   DepotId            INT NOT NULL,
   CreatedAt          TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  -- Both are needed because a service falls due on whichever comes first,
+  -- distance or time: a vehicle parked for a year is due with no km on it.
+  LastServiceDate     DATE NULL,
+  LastServiceOdometer INT  NULL,
   CONSTRAINT UQ_Vehicle_RegistrationNumber UNIQUE (RegistrationNumber),
   CONSTRAINT UQ_Vehicle_VIN UNIQUE (VIN),
   CONSTRAINT CHK_Vehicle_Odometer CHECK (Odometer >= 0),
   CONSTRAINT CHK_Vehicle_ManufactureYear CHECK (ManufactureYear >= 1900),
+  CONSTRAINT CHK_Vehicle_LastServiceOdometer CHECK (LastServiceOdometer >= 0),
+  -- The brief's six states, less 'Active' which duplicates 'Available'. Without
+  -- this, Status = 'avilable' is a valid row and every status filter misses it.
+  CONSTRAINT CHK_Vehicle_Status CHECK (Status IN
+    ('Available','In Use','Maintenance','Awaiting Inspection','Retired')),
   CONSTRAINT FK_Vehicle_VehicleCategory FOREIGN KEY (CategoryId) REFERENCES VehicleCategory(CategoryId),
   CONSTRAINT FK_Vehicle_Depot FOREIGN KEY (DepotId) REFERENCES Depot(DepotId)
 );
@@ -222,6 +238,21 @@ CREATE TABLE SafetyEvent (
   CONSTRAINT FK_SafetyEvent_SeverityLevel FOREIGN KEY (SeverityId) REFERENCES SeverityLevel(SeverityId)
 );
 
+-- One LIVE review per event, but every superseded finding is kept.
+--
+-- A true 1:1 cannot hold history: re-evaluating an incident would have to
+-- overwrite the original finding, destroying the audit trail that is the whole
+-- point of a review. So 1:1 is made a property of the CURRENT review, not of
+-- the table. IsCurrent is TRUE while the row is live and NULL once superseded,
+-- and MySQL allows any number of NULLs in a UNIQUE index — so the constraint
+-- permits unlimited superseded rows per event and exactly one live one.
+--
+-- Re-evaluation is: stamp SupersededAt on the old row, insert the new one.
+-- Nothing is ever deleted. Read the current review WHERE SupersededAt IS NULL.
+--
+-- This is the only business rule in the system expressible as a constraint,
+-- and therefore the only one that cannot be bypassed by writing to the API
+-- directly. rules.after_create_safety_event depends on the column existing.
 CREATE TABLE IncidentReview (
   ReviewId       INT AUTO_INCREMENT PRIMARY KEY,
   SafetyEventId  INT NOT NULL,
@@ -230,6 +261,9 @@ CREATE TABLE IncidentReview (
   Comments       VARCHAR(500) NULL,
   Recommendation VARCHAR(255) NULL,
   ReviewStatus   VARCHAR(20) NOT NULL DEFAULT 'Pending',
+  SupersededAt   DATETIME NULL,
+  IsCurrent      BOOLEAN AS (SupersededAt IS NULL OR NULL) STORED,
+  CONSTRAINT UQ_IncidentReview_Current UNIQUE (SafetyEventId, IsCurrent),
   CONSTRAINT FK_IncidentReview_SafetyEvent FOREIGN KEY (SafetyEventId) REFERENCES SafetyEvent(SafetyEventId) ON DELETE CASCADE
 );
 
@@ -304,9 +338,14 @@ CREATE TABLE MaintenanceJob (
   ClosedDate    DATETIME NULL,
   DowntimeHours DECIMAL(8,2) NULL,
   TotalCost     DECIMAL(15,2) NULL,
+  -- Urgency belongs to the WORK, not the vehicle: the same vehicle can have a
+  -- safety-critical repair and a routine service open at once. Deliberately not
+  -- the same idea as "overdue", which measures how long a job has been sitting.
+  Priority      VARCHAR(10) NOT NULL DEFAULT 'Normal',
   CONSTRAINT CHK_MaintenanceJob_ClosedDate CHECK (ClosedDate IS NULL OR ClosedDate >= OpenedDate),
   CONSTRAINT CHK_MaintenanceJob_DowntimeHours CHECK (DowntimeHours >= 0),
   CONSTRAINT CHK_MaintenanceJob_TotalCost CHECK (TotalCost >= 0),
+  CONSTRAINT CHK_MaintenanceJob_Priority CHECK (Priority IN ('Low','Normal','High','Urgent')),
   CONSTRAINT FK_MaintenanceJob_Vehicle FOREIGN KEY (VehicleId) REFERENCES Vehicle(VehicleId),
   CONSTRAINT FK_MaintenanceJob_Workshop FOREIGN KEY (WorkshopId) REFERENCES Workshop(WorkshopId),
   CONSTRAINT FK_MaintenanceJob_PredictiveAlert FOREIGN KEY (AlertId) REFERENCES PredictiveAlert(AlertId) ON DELETE SET NULL
@@ -333,3 +372,60 @@ CREATE TABLE ActivityAssignment (
   CONSTRAINT FK_ActivityAssignment_MaintenanceActivity FOREIGN KEY (ActivityId) REFERENCES MaintenanceActivity(ActivityId) ON DELETE CASCADE,
   CONSTRAINT FK_ActivityAssignment_Mechanic FOREIGN KEY (MechanicId) REFERENCES Mechanic(MechanicId)
 );
+
+-- ----------------------------------------------------------------------------
+-- Secondary indexes
+--
+-- InnoDB already indexes every primary key and every foreign key column, so
+-- these are only the ones that are NOT already covered: composites whose column
+-- order matches a multi-column predicate the application actually runs.
+-- ----------------------------------------------------------------------------
+
+-- The double-booking check in rules.validate_vehicle_assignment picks one
+-- vehicle (equality) and then tests whether a period intersects (range).
+-- Equality column first is the correct order for a composite.
+CREATE INDEX IX_VehicleAssignment_Vehicle_Period
+  ON VehicleAssignment (VehicleId, StartDatetime, EndDatetime);
+
+-- rules.recalculate_month filters SafetyEvent by a timestamp range and then
+-- groups by driver. The range leads because both the whole-fleet and the
+-- single-driver recalculation always carry it.
+CREATE INDEX IX_SafetyEvent_Timestamp_Driver
+  ON SafetyEvent (EventTimestamp, DriverId);
+
+-- The Maintenance Jobs page filters open jobs by priority on every render.
+CREATE INDEX IX_MaintenanceJob_Priority_Closed
+  ON MaintenanceJob (Priority, ClosedDate);
+
+-- ----------------------------------------------------------------------------
+-- Derived reporting view
+--
+-- A view, not a column: whether a service is due changes every day and with
+-- every odometer reading, so a stored value would be stale the moment it was
+-- written. Due on whichever comes first — distance or time.
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW VehicleServiceStatus AS
+SELECT
+  v.VehicleId,
+  v.RegistrationNumber,
+  v.Status,
+  v.DepotId,
+  v.Odometer,
+  v.LastServiceDate,
+  v.LastServiceOdometer,
+  c.ServiceIntervalKm,
+  c.ServiceIntervalDays,
+  DATE_ADD(v.LastServiceDate, INTERVAL c.ServiceIntervalDays DAY)  AS NextServiceDueDate,
+  v.LastServiceOdometer + c.ServiceIntervalKm                      AS NextServiceDueOdometer,
+  DATEDIFF(DATE_ADD(v.LastServiceDate, INTERVAL c.ServiceIntervalDays DAY), CURDATE()) AS DaysUntilDue,
+  (v.LastServiceOdometer + c.ServiceIntervalKm) - v.Odometer       AS KmUntilDue,
+  CASE
+    WHEN v.Status = 'Retired' THEN 'Retired'
+    WHEN DATE_ADD(v.LastServiceDate, INTERVAL c.ServiceIntervalDays DAY) < CURDATE()
+      OR v.Odometer >= v.LastServiceOdometer + c.ServiceIntervalKm            THEN 'Overdue'
+    WHEN DATE_ADD(v.LastServiceDate, INTERVAL c.ServiceIntervalDays DAY) < DATE_ADD(CURDATE(), INTERVAL 30 DAY)
+      OR v.Odometer >= v.LastServiceOdometer + c.ServiceIntervalKm - 2000     THEN 'Due soon'
+    ELSE 'OK'
+  END AS ServiceState
+FROM Vehicle v
+JOIN VehicleCategory c ON c.CategoryId = v.CategoryId;
