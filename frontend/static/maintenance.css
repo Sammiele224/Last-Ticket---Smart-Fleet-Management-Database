@@ -341,8 +341,17 @@ body.mnt-body {
 .mnt-activity-meta { color: var(--auth-muted); font-size: 0.82rem; margin-top: 0.2rem; }
 .mnt-activity-flags { display: flex; gap: 0.4rem; margin-top: 0.35rem; }
 
-.mnt-section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem; }
+.mnt-section-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; flex-wrap: wrap; }
 .mnt-section-head h2 { margin: 0; font-size: 1.02rem; }
+/* Says what the numbers in this table actually measure — several of the report
+   sections answer a question that a similar-looking one does not. */
+.mnt-section-note { color: var(--auth-muted); font-size: 0.78rem; text-align: right; }
+
+/* A proportion bar for a ranked table cell: the number is already in the row,
+   so this only has to make the gap between first and last readable at a glance.
+   Width comes from --pct, set inline per row. */
+.mnt-meter { display: block; width: 100%; min-width: 3rem; height: 7px; border-radius: 4px; background: var(--auth-line); overflow: hidden; }
+.mnt-meter::before { content: ""; display: block; width: var(--pct, 0%); height: 100%; border-radius: 4px; background: var(--brand-navy); }
 
 /* --- Self-service profile ------------------------------------------------ */
 .profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }

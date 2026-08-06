@@ -61,6 +61,21 @@ function downtimeOf(job) {
   return "–";
 }
 
+// MaintenanceJob.Priority (db/init/06_job_priority.sql). Rows written before
+// that migration default to 'Normal', so treat a missing value as Normal
+// rather than letting it fall out of every filter.
+const PRIORITY_CHIP = { Urgent: "mnt-chip-bad", High: "mnt-chip-warning", Normal: "mnt-chip-neutral", Low: "mnt-chip-neutral" };
+const PRIORITY_RANK = { Urgent: 0, High: 1, Normal: 2, Low: 3 };
+
+function priorityOf(job) {
+  return job.Priority || "Normal";
+}
+
+function isUrgent(job) {
+  const p = priorityOf(job);
+  return p === "Urgent" || p === "High";
+}
+
 function visibleJobs() {
   return workshopFilterId != null ? jobs.filter((j) => j.WorkshopId === workshopFilterId) : jobs;
 }
@@ -73,19 +88,27 @@ function render() {
     const isOpen = !j.ClosedDate;
     if (activeTab === "open" && !isOpen) return false;
     if (activeTab === "closed" && isOpen) return false;
+    // "Urgent" is about the vehicle's need, "Overdue" about elapsed time — a
+    // brake failure raised an hour ago is the first and not the second. Both
+    // tabs list only open jobs, because neither question is about finished work.
+    if (activeTab === "urgent" && !(isOpen && isUrgent(j))) return false;
     if (!term) return true;
     const reg = lookups.vehicles.byId[j.VehicleId]?.RegistrationNumber || "";
     return reg.toLowerCase().includes(term);
   });
 
+  if (activeTab === "urgent") filtered.sort((a, b) => PRIORITY_RANK[a.Priority] - PRIORITY_RANK[b.Priority]);
+
   const openCount = rows.filter((j) => !j.ClosedDate).length;
   const overdueCount = rows.filter((j) => !j.ClosedDate && MNT.hoursSince(j.OpenedDate) > OVERDUE_HOURS).length;
+  const urgentCount = rows.filter((j) => !j.ClosedDate && isUrgent(j)).length;
   const wsName = workshopFilterId != null ? lookups.workshops.byId[workshopFilterId]?.WorkshopName : null;
-  document.getElementById("subtitle").textContent = `${wsName || "All workshops"} · ${openCount} open · ${overdueCount} overdue`;
+  document.getElementById("subtitle").textContent =
+    `${wsName || "All workshops"} · ${openCount} open · ${urgentCount} urgent/high · ${overdueCount} overdue`;
 
   const body = document.getElementById("rows");
   if (filtered.length === 0) {
-    body.innerHTML = `<tr><td colspan="6" class="mnt-state">No ${activeTab} jobs${term ? " match your search" : ""}.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="7" class="mnt-state">No ${activeTab} jobs${term ? " match your search" : ""}.</td></tr>`;
     currentPage = MNT.paginate(body, { id: "maintenance-jobs", page: currentPage, onPageChange: changePage });
     return;
   }
@@ -96,6 +119,7 @@ function render() {
       return `
         <tr class="mnt-clickable" data-job-id="${j.JobId}">
           <td>${UI.escapeHtml(vehicle?.RegistrationNumber || `#${j.VehicleId}`)}</td>
+          <td><span class="mnt-chip ${PRIORITY_CHIP[priorityOf(j)]}">${UI.escapeHtml(priorityOf(j))}</span></td>
           <td>${MNT.formatDate(j.OpenedDate)}</td>
           <td>${downtimeOf(j)}</td>
           <td>${MNT.formatMoney(j.TotalCost)}</td>
@@ -137,6 +161,9 @@ function editJob(selected) {
         options: lookups.vehicles.rows.map((v) => ({ value: v.VehicleId, label: v.RegistrationNumber })) },
       { name: "WorkshopId", label: "Workshop", type: "select", valueType: "number", required: true, disabled: workshopLocked,
         options: lookups.workshops.rows.map((w) => ({ value: w.WorkshopId, label: w.WorkshopName })) },
+      { name: "Priority", label: "Priority", type: "select", required: true,
+        hint: "How badly the vehicle needs this work — separate from how long the job has been open.",
+        options: ["Urgent", "High", "Normal", "Low"].map((value) => ({ value, label: value })) },
       { name: "OpenedDate", label: "Opened", type: "datetime-local", required: true },
       { name: "ClosedDate", label: "Closed", type: "datetime-local", nullable: true },
       { name: "DowntimeHours", label: "Downtime (hours)", type: "number", min: 0, step: 0.5, nullable: true },
